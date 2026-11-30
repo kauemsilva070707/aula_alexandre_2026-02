@@ -90,8 +90,13 @@ function limparPrazo(prazo) {
   return prazo;
 }
 
+function limparHorario(horario) {
+  if (typeof horario !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(horario)) return null;
+  return horario;
+}
+
 function normalizarTarefa(tarefa) {
-  const { criadaEm, ...dados } = tarefa;
+  const { criadaEm, horario, ...dados } = tarefa;
   return {
     ...dados,
     titulo: limparTitulo(tarefa.titulo),
@@ -99,6 +104,7 @@ function normalizarTarefa(tarefa) {
     prazo: limparPrazo(tarefa.prazo),
     tempoEstimado: tempoValido(tarefa.tempoEstimado) ? tarefa.tempoEstimado : null,
     tempoGasto: tempoValido(tarefa.tempoGasto) ? tarefa.tempoGasto : 0,
+    ...(limparHorario(horario) ? { horario: limparHorario(horario) } : {}),
   };
 }
 
@@ -114,6 +120,7 @@ export class TodoStore {
       || tarefa.prazo !== this.tarefas[indice].prazo
       || tarefa.tempoEstimado !== this.tarefas[indice].tempoEstimado
       || tarefa.tempoGasto !== this.tarefas[indice].tempoGasto
+      || tarefa.horario !== this.tarefas[indice].horario
       || Object.hasOwn(this.tarefas[indice], 'criadaEm')
     ))) {
       this.tarefas = tarefasNormalizadas;
@@ -193,6 +200,9 @@ export class TodoStore {
       ) {
         throw new Error(`O tempo estimado da tarefa na posição ${indice + 1} é inválido.`);
       }
+      if (tarefa.horario !== undefined && limparHorario(tarefa.horario) !== tarefa.horario) {
+        throw new Error(`O horário da tarefa na posição ${indice + 1} é inválido.`);
+      }
       if (tarefa.tempoGasto !== undefined && !tempoValido(tarefa.tempoGasto)) {
         throw new Error(`O tempo gasto da tarefa na posição ${indice + 1} é inválido.`);
       }
@@ -248,6 +258,47 @@ export class TodoStore {
     this.tarefas.push(tarefa);
     this.salvar();
     return tarefa;
+  }
+
+  adicionarComHorario(titulo, prioridade, prazo, horario, tempoEstimado = null) {
+    const tituloLimpo = limparTitulo(titulo);
+    const prazoLimpo = prazo ? limparPrazo(prazo) : null;
+    const horarioLimpo = horario ? limparHorario(horario) : null;
+    if (
+      !tituloLimpo
+      || (prazo && !prazoLimpo)
+      || (horario && !horarioLimpo)
+      || (tempoEstimado !== null && !tempoValido(tempoEstimado))
+    ) {
+      return null;
+    }
+
+    const tarefa = criarTarefa(tituloLimpo, prioridade, prazoLimpo, tempoEstimado);
+    if (horarioLimpo) tarefa.horario = horarioLimpo;
+    this.tarefas.push(tarefa);
+    this.salvar();
+    return tarefa;
+  }
+
+  adicionarSubtarefas(idTarefaPrincipal, titulos) {
+    const tarefaPrincipal = this.tarefas.find((tarefa) => tarefa.id === idTarefaPrincipal);
+    if (!tarefaPrincipal) return [];
+    if (!Array.isArray(titulos) || titulos.length === 0) {
+      throw new Error('A lista de subtarefas deve conter pelo menos uma tarefa.');
+    }
+
+    const titulosLimpos = titulos.map(limparTitulo);
+    if (titulosLimpos.some((titulo) => !titulo)) {
+      throw new Error('Cada subtarefa precisa ter um título válido.');
+    }
+
+    const subtarefas = titulosLimpos.map((titulo) => ({
+      ...criarTarefa(titulo, tarefaPrincipal.prioridade),
+      parentId: tarefaPrincipal.id,
+    }));
+    this.tarefas.push(...subtarefas);
+    this.salvar();
+    return subtarefas;
   }
 
   alternar(id) {

@@ -4,6 +4,7 @@ import {
   temTarefasConcluidas,
   TodoStore,
 } from './store.js';
+import { consultarCopiloto, interpretarEntradaNatural } from './copilot.js';
 import { mostrarToastAdicao, mostrarToastConclusao, mostrarToastExclusao } from './toast.js';
 
 const store = new TodoStore();
@@ -164,12 +165,21 @@ function render() {
 
     const title = document.createElement('span');
     title.textContent = tarefa.titulo;
+    if (tarefa.parentId) {
+      const tarefaPrincipal = store.listar().find((item) => item.id === tarefa.parentId);
+      if (tarefaPrincipal) {
+        const vinculo = document.createElement('small');
+        vinculo.textContent = ` · Subtarefa de: ${tarefaPrincipal.titulo}`;
+        title.append(vinculo);
+      }
+    }
     const priority = document.createElement('small');
     const priorityLabels = { alta: 'Alta', media: 'Média', baixa: 'Baixa' };
     const prazoLabel = tarefa.prazo
       ? ` · Prazo: ${formatarPrazo(tarefa.prazo)}`
       : ' · Prazo não definido';
-    priority.textContent = ` · Prioridade: ${priorityLabels[tarefa.prioridade]}${prazoLabel}`;
+    const horarioLabel = tarefa.horario ? ` · Horário: ${tarefa.horario}` : '';
+    priority.textContent = ` · Prioridade: ${priorityLabels[tarefa.prioridade]}${prazoLabel}${horarioLabel}`;
     title.append(priority);
     const esforco = document.createElement('small');
     esforco.className = `todo-time${temDesvioDeEstimativa(tarefa) ? ' todo-time--alert' : ''}`;
@@ -217,16 +227,16 @@ function render() {
 
 form.addEventListener('submit', (event) => {
   event.preventDefault();
-  const tarefa = store.adicionarComEstimativa(
-    input.value,
-    priorityInput.value,
-    deadlineInput.value,
+  const interpretacao = interpretarEntradaNatural(input.value);
+  const tarefa = store.adicionarComHorario(
+    interpretacao.titulo || input.value,
+    interpretacao.prioridade || priorityInput.value,
+    interpretacao.prazo || deadlineInput.value || null,
+    interpretacao.horario,
     estimatedTimeInput.value === '' ? null : estimatedTimeInput.valueAsNumber,
   );
   if (!tarefa) {
-    if (!input.value.trim()) input.focus();
-    else if (!deadlineInput.value) deadlineInput.focus();
-    else estimatedTimeInput.focus();
+    input.focus();
     return;
   }
   input.value = '';
@@ -330,6 +340,62 @@ inputImport.addEventListener('change', async (event) => {
   render();
   exibirSucesso('Tarefas importadas com sucesso!');
 });
+
+const breakdownButton = document.querySelector('#copilot-breakdown');
+const suggestButton = document.querySelector('#copilot-suggest');
+
+breakdownButton.addEventListener('click', async () => {
+  if (!input.value.trim()) {
+    exibirErro('Digite uma tarefa principal antes de gerar subtarefas.');
+    input.focus();
+    return;
+  }
+
+  breakdownButton.disabled = true;
+  try {
+    const resultado = await consultarCopiloto('decompor', input.value, {
+      endpoint: obterEndpointCopiloto(),
+    });
+    const tarefaPrincipal = store.adicionar(input.value);
+    if (!tarefaPrincipal) throw new Error('Não foi possível salvar a tarefa principal.');
+    store.adicionarSubtarefas(tarefaPrincipal.id, resultado.subtarefas);
+    input.value = '';
+    mostrarToastAdicao();
+    render();
+    exibirSucesso('Tarefa principal e subtarefas adicionadas.');
+  } catch (error) {
+    exibirErro(error.message);
+  } finally {
+    breakdownButton.disabled = false;
+  }
+});
+
+suggestButton.addEventListener('click', async () => {
+  if (!input.value.trim()) {
+    exibirErro('Digite o título da tarefa para receber uma sugestão.');
+    input.focus();
+    return;
+  }
+
+  suggestButton.disabled = true;
+  try {
+    const sugestao = await consultarCopiloto('sugerir', input.value, {
+      endpoint: obterEndpointCopiloto(),
+    });
+    priorityInput.value = sugestao.prioridade;
+    estimatedTimeInput.value = String(sugestao.tempoEstimado);
+    exibirSucesso('Estimativa e prioridade sugeridas pelo Co-Piloto.');
+  } catch (error) {
+    exibirErro(error.message);
+  } finally {
+    suggestButton.disabled = false;
+  }
+});
+
+function obterEndpointCopiloto() {
+  return document.querySelector('meta[name="todolab-copilot-endpoint"]')?.content
+    || globalThis.TODOLAB_COPILOT_ENDPOINT;
+}
 
 function exibirErro(mensagem) {
   if (feedbackMessage) {

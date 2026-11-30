@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="TodoLab: produto didático para a disciplina de Gestão e Qualidade de Software." />
+    <meta name="todolab-copilot-endpoint" content="" />
     <title>TodoLab</title>
     <link rel="stylesheet" href="./src/styles.css" />
   </head>
@@ -38,11 +39,15 @@
             <option value="baixa">Baixa</option>
           </select>
           <label class="sr-only" for="todo-deadline">Prazo máximo para conclusão</label>
-          <input id="todo-deadline" name="deadline" type="date" required />
+          <input id="todo-deadline" name="deadline" type="date" />
           <label class="sr-only" for="todo-estimated-time">Tempo estimado em horas</label>
           <input id="todo-estimated-time" name="estimated-time" type="number" min="0" step="any" placeholder="Estimativa (h)" />
           <button type="submit">Adicionar</button>
         </form>
+        <div class="copilot-actions" aria-label="Ações do Co-Piloto">
+          <button id="copilot-breakdown" type="button">Gerar subtarefas com IA</button>
+          <button id="copilot-suggest" type="button">Sugerir tempo e prioridade</button>
+        </div>
 
         <section class="task-controls" aria-label="Pesquisa, filtros e ordenação">
           <div class="task-controls__search">
@@ -109,7 +114,7 @@
         </div>
 
         <!-- Div opcional para exibir mensagens de erro/sucesso -->
-        <div id="feedback-message"></div>
+        <div id="feedback-message" role="status" aria-live="polite"></div>
 
         <footer class="workbench__footer">
           <p id="empty-state">Nenhuma tarefa ainda. Comece com um critério claro.</p>

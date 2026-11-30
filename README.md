@@ -64,6 +64,10 @@ Para executar os testes unitários das regras de negócio:
 npm test
 ```
 
+### Configuração do Co-Piloto
+
+Os recursos de IA usam um endpoint de proxy configurado em `meta[name="todolab-copilot-endpoint"]` (ou `globalThis.TODOLAB_COPILOT_ENDPOINT`). O proxy deve aceitar `POST` com `{ "acao": "decompor" | "sugerir", "titulo": "..." }`. Para `decompor`, responda `{ "subtarefas": ["..."] }`; para `sugerir`, `{ "tempoEstimado": 1.5, "prioridade": "alta" | "media" | "baixa" }`. A chave do provedor de IA deve permanecer no proxy, nunca no navegador. Sem endpoint configurado ou em caso de falha/timeout, a aplicação informa o problema e continua permitindo cadastro manual.
+
 O mesmo gate (`lint` + `build`) roda no GitHub Actions em cada `push` e pull request — é o workflow **Quality Gate 0**, em `.github/workflows/quality-gate.yml`.
 
 ## Papéis da fábrica
