@@ -33,7 +33,7 @@
 
         <form id="todo-form" class="composer">
           <label class="sr-only" for="todo-input">Nova tarefa</label>
-          <input id="todo-input" name="title" autocomplete="off" placeholder="O que precisa ser feito?" />
+          <input id="todo-input" name="title" autocomplete="off" placeholder="O que precisa ser feito?" required />
           <label class="sr-only" for="todo-priority">Prioridade</label>
           <select id="todo-priority" name="priority">
             <option value="alta">Alta</option>
@@ -47,16 +47,17 @@
             <option value="baixa">Energia baixa</option>
           </select>
           <label class="sr-only" for="todo-deadline">Prazo máximo para conclusão</label>
-          <input id="todo-deadline" name="deadline" type="date" />
+          <input id="todo-deadline" name="deadline" type="date" required />
           <label class="sr-only" for="todo-estimated-time">Tempo estimado em horas</label>
-          <input id="todo-estimated-time" name="estimated-time" type="number" min="0" step="any" placeholder="Estimativa (h)" />
+          <input id="todo-estimated-time" name="estimated-time" type="number" min="0" step="any" placeholder="Estimativa (h)" required />
           <button type="submit">Adicionar</button>
         </form>
-        <p class="composer-hint">Prioridade indica importância; energia indica o nível necessário para executar. São campos independentes.</p>
+        <p class="composer-hint">Prioridade indica importância; energia indica o nível necessário para executar. São campos independentes. Descrição, prazo e estimativa são obrigatórios; o tempo gasto pode ser informado depois.</p>
         <div class="copilot-actions" aria-label="Ações do Co-Piloto">
-          <button id="copilot-breakdown" type="button">Gerar subtarefas com IA</button>
+          <button id="copilot-breakdown" type="button">Gerar subtarefas</button>
           <button id="copilot-suggest" type="button">Sugerir tempo e prioridade</button>
         </div>
+        <p class="composer-hint">Usa IA se houver um proxy configurado; sem proxy, oferece sugestões locais sem IA.</p>
 
         <section class="task-controls" aria-label="Pesquisa, filtros e ordenação">
           <div class="task-controls__search">

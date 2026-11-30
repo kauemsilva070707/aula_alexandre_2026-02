@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { consultarCopiloto, interpretarEntradaNatural } from '../src/copilot.js';
+import {
+  consultarCopiloto,
+  decomporTarefaLocal,
+  interpretarEntradaNatural,
+  sugerirTempoEPrioridadeLocal,
+} from '../src/copilot.js';
 import { TodoStore } from '../src/store.js';
 
 function criarArmazenamento(tarefas = []) {
@@ -55,6 +60,28 @@ export async function executarTesteUnitarioCopiloto() {
     interpretarEntradaNatural('Planejar 5 horas de estudo', new Date(2026, 0, 1)),
     { titulo: 'Planejar 5 horas de estudo', prazo: null, horario: null, prioridade: null },
   );
+  assert.deepEqual(decomporTarefaLocal('Organizar reunião'), {
+    subtarefas: [
+      'Definir o resultado esperado para: Organizar reunião',
+      'Preparar os recursos necessários para: Organizar reunião',
+      'Executar: Organizar reunião',
+      'Revisar e validar o resultado de: Organizar reunião',
+    ],
+  });
+  assert.deepEqual(sugerirTempoEPrioridadeLocal('Enviar relatório urgente'), {
+    tempoEstimado: 0.5,
+    prioridade: 'alta',
+  });
+  assert.deepEqual(sugerirTempoEPrioridadeLocal('Planejar projeto da equipe'), {
+    tempoEstimado: 2,
+    prioridade: 'media',
+  });
+  assert.deepEqual(sugerirTempoEPrioridadeLocal('Revisar quando possível'), {
+    tempoEstimado: 0.5,
+    prioridade: 'baixa',
+  });
+  assert.throws(() => decomporTarefaLocal('  '), /descrição/);
+  assert.throws(() => sugerirTempoEPrioridadeLocal('  '), /descrição/);
 
   const armazenamento = criarArmazenamento();
   const store = new TodoStore(armazenamento);
@@ -126,6 +153,37 @@ export async function executarTesteUnitarioCopiloto() {
   );
   assert.deepEqual(store.adicionarSubtarefas('id-inexistente', ['Não cria']), []);
   assert.equal(store.listar().length, 5);
+
+  const storeComEstimativaDividida = new TodoStore(criarArmazenamento());
+  const tarefaMae = storeComEstimativaDividida.adicionarComEstimativa(
+    'Preparar entrega',
+    'alta',
+    '2026-12-10',
+    2,
+  );
+  const filhas = storeComEstimativaDividida.adicionarSubtarefasComDetalhes(
+    tarefaMae.id,
+    ['Preparar material', 'Revisar material', 'Enviar material'],
+    { prazo: '2026-12-10', energia: 'baixa', tempoEstimado: 2 },
+  );
+  assert.equal(filhas.length, 3);
+  assert.ok(filhas.every((tarefa) => (
+    tarefa.parentId === tarefaMae.id
+    && tarefa.prioridade === 'alta'
+    && tarefa.energia === 'baixa'
+    && tarefa.prazo === '2026-12-10'
+  )));
+  assert.ok(Math.abs(
+    filhas.reduce((total, tarefa) => total + tarefa.tempoEstimado, 0) - 2,
+  ) < Number.EPSILON * 10);
+  assert.throws(
+    () => storeComEstimativaDividida.adicionarSubtarefasComDetalhes(
+      tarefaMae.id,
+      ['Inválida'],
+      { prazo: '', energia: 'baixa', tempoEstimado: 2 },
+    ),
+    /Prazo, energia e estimativa válidos/,
+  );
 
   await assert.rejects(
     consultarCopiloto('decompor', 'Tarefa', { endpoint: '', fetchImpl: async () => resposta({}) }),

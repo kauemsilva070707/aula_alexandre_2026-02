@@ -382,6 +382,46 @@ export class TodoStore {
     return subtarefas;
   }
 
+  adicionarSubtarefasComDetalhes(
+    idTarefaPrincipal,
+    titulos,
+    { prazo, energia, tempoEstimado } = {},
+  ) {
+    const tarefaPrincipal = this.tarefas.find((tarefa) => tarefa.id === idTarefaPrincipal);
+    if (!tarefaPrincipal) return [];
+
+    const prazoLimpo = limparPrazo(prazo);
+    if (
+      !prazoLimpo
+      || !ENERGIAS.includes(energia)
+      || !tempoValido(tempoEstimado)
+    ) {
+      throw new Error('Prazo, energia e estimativa válidos são obrigatórios para as subtarefas.');
+    }
+
+    const subtarefas = this.adicionarSubtarefas(idTarefaPrincipal, titulos);
+    if (subtarefas.length === 0) return [];
+
+    const estimativaPorTarefa = tempoEstimado / subtarefas.length;
+    const prioridade = tarefaPrincipal.prioridade;
+    const indicePorId = new Map(subtarefas.map((tarefa, indice) => [tarefa.id, indice]));
+    this.tarefas = this.tarefas.map((tarefa) => {
+      const indice = indicePorId.get(tarefa.id);
+      if (indice === undefined) return tarefa;
+      return {
+        ...tarefa,
+        prioridade,
+        energia,
+        prazo: prazoLimpo,
+        tempoEstimado: indice === subtarefas.length - 1
+          ? tempoEstimado - (estimativaPorTarefa * (subtarefas.length - 1))
+          : estimativaPorTarefa,
+      };
+    });
+    this.salvar();
+    return this.tarefas.filter((tarefa) => indicePorId.has(tarefa.id));
+  }
+
   alternar(id) {
     const tarefa = this.tarefas.find((item) => item.id === id);
     if (!tarefa) return;
@@ -472,6 +512,42 @@ export class TodoStore {
     tarefa.titulo = tituloLimpo;
     tarefa.prioridade = prioridade;
     tarefa.prazo = prazoLimpo;
+    tarefa.tempoGasto = tempoGasto;
+    tarefa.atualizadaEm = new Date().toISOString();
+    this.salvar();
+    return true;
+  }
+
+  editarTarefaComTodosOsDetalhes(
+    id,
+    titulo,
+    prioridade,
+    energia,
+    prazo,
+    tempoEstimado,
+    tempoGasto,
+  ) {
+    const tituloLimpo = limparTitulo(titulo);
+    const prazoLimpo = limparPrazo(prazo);
+    if (
+      !tituloLimpo
+      || !PRIORIDADES.includes(prioridade)
+      || !ENERGIAS.includes(energia)
+      || !prazoLimpo
+      || !tempoValido(tempoEstimado)
+      || !tempoValido(tempoGasto)
+    ) {
+      return false;
+    }
+
+    const tarefa = this.tarefas.find((item) => item.id === id);
+    if (!tarefa) return false;
+
+    tarefa.titulo = tituloLimpo;
+    tarefa.prioridade = prioridade;
+    tarefa.energia = energia;
+    tarefa.prazo = prazoLimpo;
+    tarefa.tempoEstimado = tempoEstimado;
     tarefa.tempoGasto = tempoGasto;
     tarefa.atualizadaEm = new Date().toISOString();
     this.salvar();

@@ -8,7 +8,9 @@ import {
 import {
   consultarCopiloto,
   consultarRetrospectiva,
+  decomporTarefaLocal,
   interpretarEntradaNatural,
+  sugerirTempoEPrioridadeLocal,
 } from './copilot.js';
 import {
   CronometroFoco,
@@ -172,12 +174,42 @@ function render() {
         prioridadeEditor.append(option);
       }
 
+      const energiaEditor = document.createElement('select');
+      energiaEditor.required = true;
+      energiaEditor.className = 'todo-editor';
+      energiaEditor.setAttribute('aria-label', `Energia necessária para ${tarefa.titulo}`);
+      for (const energia of [
+        { valor: 'alta', rotulo: 'Energia alta' },
+        { valor: 'media', rotulo: 'Energia média' },
+        { valor: 'baixa', rotulo: 'Energia baixa' },
+      ]) {
+        const option = document.createElement('option');
+        option.value = energia.valor;
+        option.textContent = energia.rotulo;
+        option.selected = energia.valor === tarefa.energia;
+        energiaEditor.append(option);
+      }
+
       const prazoEditor = document.createElement('input');
       prazoEditor.type = 'date';
       prazoEditor.value = tarefa.prazo ?? '';
       prazoEditor.required = true;
       prazoEditor.className = 'todo-editor';
       prazoEditor.setAttribute('aria-label', `Prazo de ${tarefa.titulo}`);
+
+      const tempoEstimadoEditor = document.createElement('input');
+      tempoEstimadoEditor.type = 'number';
+      tempoEstimadoEditor.min = '0';
+      tempoEstimadoEditor.step = 'any';
+      tempoEstimadoEditor.required = true;
+      tempoEstimadoEditor.value = tarefa.tempoEstimado === null
+        ? ''
+        : String(tarefa.tempoEstimado);
+      tempoEstimadoEditor.className = 'todo-editor';
+      tempoEstimadoEditor.setAttribute(
+        'aria-label',
+        `Tempo estimado para ${tarefa.titulo}, em horas`,
+      );
 
       const tempoGastoEditor = document.createElement('input');
       tempoGastoEditor.type = 'number';
@@ -190,7 +222,14 @@ function render() {
 
       const camposEdicao = document.createElement('div');
       camposEdicao.className = 'todo-edit-fields';
-      camposEdicao.append(editor, prioridadeEditor, prazoEditor, tempoGastoEditor);
+      camposEdicao.append(
+        editor,
+        prioridadeEditor,
+        energiaEditor,
+        prazoEditor,
+        tempoEstimadoEditor,
+        tempoGastoEditor,
+      );
 
       const actions = document.createElement('div');
       actions.className = 'todo-actions';
@@ -200,15 +239,32 @@ function render() {
       save.className = 'edit';
       save.textContent = 'Salvar';
       save.addEventListener('click', () => {
-        if (!tempoGastoEditor.reportValidity()) return;
-        const salvo = store.editarDetalhesComTempoGasto(
+        if (!editor.value.trim()) {
+          editor.setCustomValidity('Informe a descrição da tarefa.');
+          editor.reportValidity();
+          editor.setCustomValidity('');
+          return;
+        }
+        if (
+          !prazoEditor.reportValidity()
+          || !tempoEstimadoEditor.reportValidity()
+          || !tempoGastoEditor.reportValidity()
+        ) {
+          return;
+        }
+        const salvo = editarTarefaComTodosOsDetalhes(
           tarefa.id,
           editor.value,
           prioridadeEditor.value,
+          energiaEditor.value,
           prazoEditor.value,
+          tempoEstimadoEditor.valueAsNumber,
           tempoGastoEditor.valueAsNumber,
         );
-        if (!salvo) return;
+        if (!salvo) {
+          exibirErro('Confira a descrição, a data e os tempos informados.');
+          return;
+        }
         tarefaEmEdicao = null;
         render();
       });
@@ -222,7 +278,14 @@ function render() {
         render();
       });
 
-      for (const campo of [editor, prioridadeEditor, prazoEditor, tempoGastoEditor]) {
+      for (const campo of [
+        editor,
+        prioridadeEditor,
+        energiaEditor,
+        prazoEditor,
+        tempoEstimadoEditor,
+        tempoGastoEditor,
+      ]) {
         campo.addEventListener('keydown', (event) => {
           if (event.key === 'Enter') save.click();
           if (event.key === 'Escape') cancel.click();
@@ -422,21 +485,55 @@ function renderizarCalendario(tarefas) {
   }
 }
 
+function obterDadosNovaTarefa() {
+  const interpretacao = interpretarEntradaNatural(input.value);
+  const titulo = interpretacao.titulo || input.value;
+  if (interpretacao.prazo) deadlineInput.value = interpretacao.prazo;
+
+  if (!titulo.trim()) {
+    input.setCustomValidity('Informe a descrição da tarefa.');
+    input.reportValidity();
+    input.setCustomValidity('');
+    input.focus();
+    return null;
+  }
+  if (!deadlineInput.reportValidity()) {
+    deadlineInput.focus();
+    return null;
+  }
+  if (!estimatedTimeInput.reportValidity()) {
+    estimatedTimeInput.focus();
+    return null;
+  }
+
+  return {
+    titulo,
+    prioridade: interpretacao.prioridade || priorityInput.value,
+    energia: energyInput.value,
+    prazo: deadlineInput.value,
+    horario: interpretacao.horario,
+    tempoEstimado: estimatedTimeInput.valueAsNumber,
+  };
+}
+
 form.addEventListener('submit', (event) => {
   event.preventDefault();
-  const interpretacao = interpretarEntradaNatural(input.value);
+  const dados = obterDadosNovaTarefa();
+  if (!dados) return;
+
   const tarefa = store.adicionarComHorario(
-    interpretacao.titulo || input.value,
-    interpretacao.prioridade || priorityInput.value,
-    interpretacao.prazo || deadlineInput.value || null,
-    interpretacao.horario,
-    estimatedTimeInput.value === '' ? null : estimatedTimeInput.valueAsNumber,
+    dados.titulo,
+    dados.prioridade,
+    dados.prazo,
+    dados.horario,
+    dados.tempoEstimado,
   );
   if (!tarefa) {
+    exibirErro('Não foi possível salvar a tarefa. Confira os campos obrigatórios.');
     input.focus();
     return;
   }
-  store.definirEnergia(tarefa.id, energyInput.value);
+  store.definirEnergia(tarefa.id, dados.energia);
   input.value = '';
   deadlineInput.value = '';
   estimatedTimeInput.value = '';
@@ -444,6 +541,7 @@ form.addEventListener('submit', (event) => {
   mostrarToastAdicao();
   render();
 });
+form.noValidate = true;
 
 function renderizarArquivadas() {
   const tarefas = store.listarArquivadas();
@@ -717,24 +815,39 @@ const breakdownButton = document.querySelector('#copilot-breakdown');
 const suggestButton = document.querySelector('#copilot-suggest');
 
 breakdownButton.addEventListener('click', async () => {
-  if (!input.value.trim()) {
-    exibirErro('Digite uma tarefa principal antes de gerar subtarefas.');
-    input.focus();
-    return;
-  }
+  const dadosTarefa = obterDadosNovaTarefa();
+  if (!dadosTarefa) return;
 
   breakdownButton.disabled = true;
   try {
-    const resultado = await consultarCopiloto('decompor', input.value, {
-      endpoint: obterEndpointCopiloto(),
-    });
-    const tarefaPrincipal = store.adicionar(input.value);
+    const endpoint = obterEndpointCopiloto();
+    const resultado = typeof endpoint === 'string' && endpoint.trim()
+      ? await consultarCopiloto('decompor', dadosTarefa.titulo, { endpoint })
+      : decomporTarefaLocal(dadosTarefa.titulo);
+    const tarefaPrincipal = store.adicionarComHorario(
+      dadosTarefa.titulo,
+      dadosTarefa.prioridade,
+      dadosTarefa.prazo,
+      dadosTarefa.horario,
+      dadosTarefa.tempoEstimado,
+    );
     if (!tarefaPrincipal) throw new Error('Não foi possível salvar a tarefa principal.');
-    store.adicionarSubtarefas(tarefaPrincipal.id, resultado.subtarefas);
+    store.definirEnergia(tarefaPrincipal.id, dadosTarefa.energia);
+    adicionarSubtarefasComDetalhes(
+      tarefaPrincipal.id,
+      resultado.subtarefas,
+      dadosTarefa,
+    );
     input.value = '';
+    deadlineInput.value = '';
+    estimatedTimeInput.value = '';
     mostrarToastAdicao();
     render();
-    exibirSucesso('Tarefa principal e subtarefas adicionadas.');
+    exibirSucesso(
+      typeof endpoint === 'string' && endpoint.trim()
+        ? 'Tarefa principal e subtarefas geradas pelo proxy de IA.'
+        : 'Tarefa principal e subtarefas sugeridas localmente (sem IA).',
+    );
   } catch (error) {
     exibirErro(error.message);
   } finally {
@@ -751,12 +864,17 @@ suggestButton.addEventListener('click', async () => {
 
   suggestButton.disabled = true;
   try {
-    const sugestao = await consultarCopiloto('sugerir', input.value, {
-      endpoint: obterEndpointCopiloto(),
-    });
+      const endpoint = obterEndpointCopiloto();
+      const sugestao = typeof endpoint === 'string' && endpoint.trim()
+        ? await consultarCopiloto('sugerir', input.value, { endpoint })
+        : sugerirTempoEPrioridadeLocal(input.value);
     priorityInput.value = sugestao.prioridade;
     estimatedTimeInput.value = String(sugestao.tempoEstimado);
-    exibirSucesso('Estimativa e prioridade sugeridas pelo Co-Piloto.');
+      exibirSucesso(
+        typeof endpoint === 'string' && endpoint.trim()
+          ? 'Estimativa e prioridade sugeridas pelo proxy de IA.'
+          : 'Estimativa e prioridade sugeridas localmente (sem IA).',
+      );
   } catch (error) {
     exibirErro(error.message);
   } finally {
@@ -872,6 +990,79 @@ function arquivarTarefasAntigas() {
     idsAntigos.has(tarefa.id) ? { ...tarefa, arquivadaEm: dataArquivamento } : tarefa
   ))));
   return antigas.map((tarefa) => ({ ...tarefa, arquivadaEm: dataArquivamento }));
+}
+
+function adicionarSubtarefasComDetalhes(idTarefaPrincipal, titulos, dados) {
+  const detalhes = {
+    prazo: dados.prazo,
+    energia: dados.energia,
+    tempoEstimado: dados.tempoEstimado,
+  };
+  if (typeof store.adicionarSubtarefasComDetalhes === 'function') {
+    return store.adicionarSubtarefasComDetalhes(idTarefaPrincipal, titulos, detalhes);
+  }
+
+  const subtarefas = store.adicionarSubtarefas(idTarefaPrincipal, titulos);
+  if (subtarefas.length === 0) return [];
+
+  const idsSubtarefas = new Set(subtarefas.map((tarefa) => tarefa.id));
+  const indicePorId = new Map(subtarefas.map((tarefa, indice) => [tarefa.id, indice]));
+  const estimativaPorTarefa = detalhes.tempoEstimado / subtarefas.length;
+  const tarefas = store.listar().map((tarefa) => {
+    const indice = indicePorId.get(tarefa.id);
+    if (indice === undefined) return tarefa;
+    return {
+      ...tarefa,
+      energia: detalhes.energia,
+      prazo: detalhes.prazo,
+      tempoEstimado: indice === subtarefas.length - 1
+        ? detalhes.tempoEstimado - (estimativaPorTarefa * (subtarefas.length - 1))
+        : estimativaPorTarefa,
+    };
+  });
+  store.importar(JSON.stringify(tarefas));
+  return store.listar().filter((tarefa) => idsSubtarefas.has(tarefa.id));
+}
+
+function editarTarefaComTodosOsDetalhes(
+  id,
+  titulo,
+  prioridade,
+  energia,
+  prazo,
+  tempoEstimado,
+  tempoGasto,
+) {
+  if (typeof store.editarTarefaComTodosOsDetalhes === 'function') {
+    return store.editarTarefaComTodosOsDetalhes(
+      id,
+      titulo,
+      prioridade,
+      energia,
+      prazo,
+      tempoEstimado,
+      tempoGasto,
+    );
+  }
+
+  const tarefas = store.listar();
+  if (!tarefas.some((tarefa) => tarefa.id === id)) return false;
+  const atualizadaEm = new Date().toISOString();
+  store.importar(JSON.stringify(tarefas.map((tarefa) => (
+    tarefa.id === id
+      ? {
+        ...tarefa,
+        titulo: titulo.trim(),
+        prioridade,
+        energia,
+        prazo,
+        tempoEstimado,
+        tempoGasto,
+        atualizadaEm,
+      }
+      : tarefa
+  ))));
+  return true;
 }
 
 try {

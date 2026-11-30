@@ -50,6 +50,65 @@ export function interpretarEntradaNatural(entrada, agora = new Date()) {
   };
 }
 
+export function decomporTarefaLocal(titulo) {
+  if (typeof titulo !== 'string' || !titulo.trim()) {
+    throw new Error('Informe uma descrição antes de gerar subtarefas.');
+  }
+
+  const tarefa = titulo.trim().replace(/\s+/g, ' ');
+  return {
+    subtarefas: [
+      `Definir o resultado esperado para: ${tarefa}`,
+      `Preparar os recursos necessários para: ${tarefa}`,
+      `Executar: ${tarefa}`,
+      `Revisar e validar o resultado de: ${tarefa}`,
+    ],
+  };
+}
+
+export function sugerirTempoEPrioridadeLocal(titulo) {
+  if (typeof titulo !== 'string' || !titulo.trim()) {
+    throw new Error('Informe uma descrição antes de pedir uma sugestão.');
+  }
+
+  const texto = titulo.trim().toLocaleLowerCase('pt-BR');
+  const palavras = new Set(texto.match(/[\p{L}\p{N}]+/gu) ?? []);
+  const prioridadeAlta = ['urgente', 'crítico', 'crítica', 'imediato', 'imediata', 'bloqueio']
+    .some((palavra) => palavras.has(palavra));
+  const prioridadeBaixa = palavras.has('opcional')
+    || (palavras.has('pressa') && texto.includes('sem pressa'))
+    || texto.includes('quando possível')
+    || texto.includes('baixa prioridade');
+  const prioridade = prioridadeAlta
+    ? 'alta'
+    : prioridadeBaixa
+      ? 'baixa'
+      : 'media';
+  const tarefaCurta = ['enviar', 'responder', 'confirmar', 'agendar', 'ligar', 'revisar', 'corrigir']
+    .some((palavra) => palavras.has(palavra));
+  const tarefaComplexa = [
+    'planejar',
+    'pesquisar',
+    'desenvolver',
+    'implementar',
+    'documentar',
+    'organizar',
+    'preparar',
+    'elaborar',
+    'analisar',
+    'projeto',
+    'relatório',
+  ].some((palavra) => palavras.has(palavra));
+  const quantidadePalavras = palavras.size;
+  const tempoEstimado = tarefaCurta
+    ? 0.5
+    : tarefaComplexa
+      ? (quantidadePalavras >= 7 ? 3 : 2)
+      : 1;
+
+  return { tempoEstimado, prioridade };
+}
+
 export async function consultarCopiloto(acao, titulo, {
   endpoint = globalThis.TODOLAB_COPILOT_ENDPOINT,
   fetchImpl = globalThis.fetch,
