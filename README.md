@@ -72,6 +72,12 @@ Os recursos de IA usam um endpoint de proxy configurado em `meta[name="todolab-c
 
 O mesmo gate (`lint` + `build`) roda no GitHub Actions em cada `push` e pull request — é o workflow **Quality Gate 0**, em `.github/workflows/quality-gate.yml`.
 
+### Visualizações e uso offline local
+
+As tarefas podem ser exibidas em Lista, Kanban (arraste cartões entre pendentes e concluídas) e Calendário (agrupado por prazo). O service worker mantém o shell do app disponível offline após a primeira visita; alterações continuam sendo gravadas no `localStorage` deste navegador.
+
+O botão de compartilhar envia ou copia somente a URL pública do app. Como este repositório não possui backend de colaboração, a URL não é um convite de uso único, não transmite tarefas entre dispositivos, não exibe autoria compartilhada e não sincroniza alterações com um servidor ao reconectar. Para isso, é necessário implantar um backend com WebSockets e armazenamento compartilhado.
+
 ## Papéis da fábrica
 
 As responsabilidades da rodada devem ser distribuídas pela equipe conforme sua composição real, usando os nomes da planilha oficial da UC. Em equipes com quatro integrantes, responsabilidades de apoio podem ser acumuladas; o controle essencial é manter autor, revisor e responsável pela liberação como pessoas distintas quando houver merge.

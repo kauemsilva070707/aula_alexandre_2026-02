@@ -9,7 +9,9 @@ function files(directory) {
   });
 }
 
-const sources = ['src', 'scripts'].flatMap(files).filter((path) => extname(path) === '.js' || extname(path) === '.mjs');
+const sources = ['src', 'scripts'].flatMap(files)
+  .concat(['sw.js'])
+  .filter((path) => extname(path) === '.js' || extname(path) === '.mjs');
 for (const path of sources) {
   const code = readFileSync(path, 'utf8');
   const syntax = spawnSync(process.execPath, ['--check', path], { encoding: 'utf8' });

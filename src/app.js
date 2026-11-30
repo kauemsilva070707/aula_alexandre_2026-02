@@ -13,6 +13,7 @@ import {
   iniciarSomAmbiente,
 } from './focus.js';
 import { mostrarToastAdicao, mostrarToastConclusao, mostrarToastExclusao } from './toast.js';
+import { agruparTarefasPorVisualizacao, criarLinkDoApp } from './task-views.js';
 
 const store = new TodoStore();
 const form = document.querySelector('#todo-form');
@@ -45,8 +46,16 @@ const focusStopButton = document.querySelector('#focus-stop');
 const focusSoundInput = document.querySelector('#focus-sound');
 const focusSoundButton = document.querySelector('#focus-sound-toggle');
 const focusStatus = document.querySelector('#focus-status');
+const board = document.querySelector('#todo-board');
+const calendar = document.querySelector('#todo-calendar');
+const viewButtons = document.querySelectorAll('[data-task-view]');
+const shareAppButton = document.querySelector('#share-app-link');
+const shareAppUrl = document.querySelector('#share-app-url');
+const shareFeedback = document.querySelector('#share-feedback');
+const localModeStatus = document.querySelector('#local-mode-status');
 let tarefaEmEdicao = null;
 let filtroStatus = 'todas';
+let visualizacao = 'lista';
 let pararSomAmbiente = null;
 
 const cronometro = new CronometroFoco({
@@ -68,7 +77,12 @@ function render() {
   }), energyFilterInput.value);
   const estatisticas = store.estatisticas();
   list.replaceChildren();
-  emptyState.hidden = tarefasVisiveis.length > 0;
+  board.replaceChildren();
+  calendar.replaceChildren();
+  list.hidden = visualizacao !== 'lista';
+  board.hidden = visualizacao !== 'kanban';
+  calendar.hidden = visualizacao !== 'calendario';
+  emptyState.hidden = tarefasVisiveis.length > 0 || visualizacao !== 'lista';
   emptyState.textContent = tarefasVisiveis.length > 0
     ? ''
     : tarefas.length === 0
@@ -78,6 +92,9 @@ function render() {
         : 'Nenhuma tarefa corresponde à busca ou ao filtro.';
   for (const button of filterButtons) {
     button.setAttribute('aria-pressed', String(button.dataset.statusFilter === filtroStatus));
+  }
+  for (const button of viewButtons) {
+    button.setAttribute('aria-pressed', String(button.dataset.taskView === visualizacao));
   }
   totalTasks.textContent = estatisticas.total;
   pendingTasks.textContent = estatisticas.pendentes;
@@ -285,7 +302,102 @@ function render() {
     list.append(item);
   }
 
+  if (visualizacao === 'kanban') renderizarKanban(tarefasVisiveis);
+  if (visualizacao === 'calendario') renderizarCalendario(tarefasVisiveis);
   renderizarArquivadas();
+}
+
+function criarCartaoDeVisualizacao(tarefa) {
+  const cartao = document.createElement('article');
+  cartao.className = `view-task ${tarefa.concluida ? 'view-task--done' : ''}`;
+  cartao.dataset.id = tarefa.id;
+
+  const titulo = document.createElement('strong');
+  titulo.textContent = tarefa.titulo;
+  const prazo = document.createElement('input');
+  prazo.type = 'date';
+  prazo.value = tarefa.prazo ?? '';
+  prazo.setAttribute('aria-label', `Prazo de ${tarefa.titulo}`);
+  prazo.addEventListener('change', () => {
+    if (!store.definirPrazo(tarefa.id, prazo.value || null)) {
+      prazo.value = tarefa.prazo ?? '';
+      return;
+    }
+    render();
+  });
+
+  const checkbox = document.createElement('input');
+  checkbox.type = 'checkbox';
+  checkbox.checked = tarefa.concluida;
+  checkbox.setAttribute('aria-label', `Marcar ${tarefa.titulo} como concluída`);
+  checkbox.addEventListener('change', () => {
+    store.alternar(tarefa.id);
+    mostrarToastConclusao();
+    render();
+  });
+
+  const conteudo = document.createElement('div');
+  conteudo.className = 'view-task__content';
+  conteudo.append(titulo, prazo);
+  cartao.append(checkbox, conteudo);
+  return cartao;
+}
+
+function renderizarKanban(tarefas) {
+  for (const grupo of agruparTarefasPorVisualizacao(tarefas, 'kanban')) {
+    const coluna = document.createElement('section');
+    coluna.className = 'kanban-column';
+    coluna.dataset.status = grupo.id;
+    const titulo = document.createElement('h3');
+    titulo.textContent = `${grupo.titulo} (${grupo.tarefas.length})`;
+    const cartoes = document.createElement('div');
+    cartoes.className = 'kanban-column__tasks';
+    coluna.append(titulo, cartoes);
+    coluna.addEventListener('dragover', (event) => event.preventDefault());
+    coluna.addEventListener('drop', (event) => {
+      event.preventDefault();
+      const id = event.dataTransfer?.getData('text/plain');
+      const tarefa = store.listar().find((item) => item.id === id && !item.arquivadaEm);
+      if (!tarefa || tarefa.concluida === (grupo.id === 'concluidas')) return;
+      store.alternar(tarefa.id);
+      render();
+    });
+
+    for (const tarefa of grupo.tarefas) {
+      const cartao = criarCartaoDeVisualizacao(tarefa);
+      cartao.draggable = true;
+      cartao.addEventListener('dragstart', (event) => {
+        event.dataTransfer?.setData('text/plain', tarefa.id);
+      });
+      cartoes.append(cartao);
+    }
+    board.append(coluna);
+  }
+}
+
+function renderizarCalendario(tarefas) {
+  const grupos = agruparTarefasPorVisualizacao(tarefas, 'calendario');
+  if (grupos.length === 0) {
+    const vazio = document.createElement('p');
+    vazio.className = 'view-empty';
+    vazio.textContent = 'Nenhuma tarefa para exibir no calendário.';
+    calendar.append(vazio);
+    return;
+  }
+
+  for (const grupo of grupos) {
+    const secao = document.createElement('section');
+    secao.className = 'calendar-day';
+    const titulo = document.createElement('h3');
+    titulo.textContent = grupo.id === 'sem-prazo'
+      ? grupo.titulo
+      : `${formatarPrazo(grupo.id)} · ${grupo.tarefas.length}`;
+    const cartoes = document.createElement('div');
+    cartoes.className = 'calendar-day__tasks';
+    for (const tarefa of grupo.tarefas) cartoes.append(criarCartaoDeVisualizacao(tarefa));
+    secao.append(titulo, cartoes);
+    calendar.append(secao);
+  }
 }
 
 form.addEventListener('submit', (event) => {
@@ -433,6 +545,54 @@ energyFilterInput.addEventListener('change', render);
 
 searchInput.addEventListener('input', render);
 sortInput.addEventListener('change', render);
+for (const button of viewButtons) {
+  button.addEventListener('click', () => {
+    visualizacao = button.dataset.taskView;
+    render();
+  });
+}
+
+shareAppButton.addEventListener('click', async () => {
+  const url = criarLinkDoApp(window.location.href);
+  shareAppUrl.value = url;
+  shareAppUrl.hidden = false;
+  try {
+    if (navigator.share) {
+      await navigator.share({
+        title: 'TodoLab',
+        text: 'Link para abrir o TodoLab. As tarefas permanecem neste dispositivo.',
+        url,
+      });
+      shareFeedback.textContent = 'Link do app compartilhado.';
+    } else if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(url);
+      shareFeedback.textContent = 'Link do app copiado. Ele não compartilha as tarefas.';
+    } else {
+      shareAppUrl.focus();
+      shareAppUrl.select();
+      shareFeedback.textContent = 'Copie o link selecionado. Ele abre o app, sem compartilhar as tarefas.';
+    }
+  } catch (error) {
+    if (error.name === 'AbortError') return;
+    shareAppUrl.focus();
+    shareAppUrl.select();
+    shareFeedback.textContent = 'Não foi possível copiar automaticamente; copie o link selecionado.';
+  }
+});
+
+function atualizarEstadoLocal() {
+  localModeStatus.textContent = navigator.onLine
+    ? 'Online · tarefas salvas neste dispositivo; sem sincronização remota.'
+    : 'Offline · tarefas salvas neste dispositivo.';
+}
+
+window.addEventListener('online', atualizarEstadoLocal);
+window.addEventListener('offline', atualizarEstadoLocal);
+window.addEventListener('storage', (event) => {
+  if (event.key !== null && event.key !== 'todolab:tarefas') return;
+  store.recarregar();
+  render();
+});
 
 for (const button of filterButtons) {
   button.addEventListener('click', () => {
@@ -472,7 +632,13 @@ function formatarTempo(tempo) {
 }
 
 store.archivarTarefasAntigas();
+atualizarEstadoLocal();
 render();
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch((error) => {
+    localModeStatus.textContent = `Cache offline indisponível: ${error.message}`;
+  });
+}
 setInterval(() => {
   if (store.archivarTarefasAntigas().length > 0) render();
 }, 60_000);

@@ -139,6 +139,85 @@ input, button { font: inherit; }
   background: var(--acid);
 }
 
+.task-views {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 26px;
+  border-bottom: 1px solid var(--line);
+}
+.task-views p, .app-sharing p { margin: 0; color: var(--muted); font-size: .72rem; }
+.task-view-options { display: flex; flex-wrap: wrap; gap: 6px; }
+.task-view-options button, #share-app-link {
+  padding: 9px 13px;
+  color: var(--muted);
+  background: #101310;
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.task-view-options button[aria-pressed="true"], #share-app-link {
+  color: var(--acid);
+  border-color: var(--acid);
+}
+.app-sharing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 26px;
+  border-bottom: 1px solid var(--line);
+}
+#share-app-url {
+  flex: 1 1 260px;
+  min-width: 0;
+  padding: 9px;
+  color: var(--ink);
+  background: #101310;
+  border: 1px solid var(--line);
+}
+.kanban-board {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  padding: 22px 26px;
+}
+.kanban-column, .calendar-day {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  background: rgb(255 255 255 / 2%);
+}
+.kanban-column h3, .calendar-day h3 {
+  margin: 0 0 12px;
+  color: var(--acid);
+  font-size: .85rem;
+}
+.kanban-column__tasks, .calendar-day__tasks { display: grid; gap: 10px; min-height: 36px; }
+.view-task {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  background: #101310;
+}
+.view-task--done { opacity: .7; }
+.view-task__content { display: grid; gap: 8px; min-width: 0; }
+.view-task__content strong { overflow-wrap: anywhere; }
+.view-task__content input[type="date"] {
+  width: 100%;
+  min-width: 0;
+  padding: 7px;
+  color: var(--ink);
+  background: #191c19;
+  border: 1px solid var(--line);
+}
+.calendar-day { margin: 0 26px 12px; }
+.view-empty { padding: 0 26px; color: var(--muted); }
+
 .task-stats { padding: 22px 26px 26px; }
 .section-heading { margin-bottom: 13px; }
 .stats-grid {
@@ -230,6 +309,10 @@ input, button { font: inherit; }
   .task-controls { grid-template-columns: 1fr; gap: 16px; padding: 20px; }
   .task-controls__filters { min-width: 0; }
   .filter-options button { flex: 1; }
+  .task-views { align-items: flex-start; flex-direction: column; padding: 16px 20px; }
+  .kanban-board { grid-template-columns: 1fr; padding: 18px 20px; }
+  .calendar-day { margin-right: 20px; margin-left: 20px; }
+  .app-sharing { padding: 14px 20px; }
   .task-stats { padding: 20px; }
   .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
   .stat-card { min-height: 100px; padding: 13px; }

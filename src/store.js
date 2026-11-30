@@ -170,6 +170,11 @@ export class TodoStore {
     return [...this.tarefas];
   }
 
+  recarregar() {
+    this.tarefas = this.carregar().map(normalizarTarefa);
+    return this.listar();
+  }
+
   exportar() {
     return JSON.stringify(this.tarefas, null, 2);
   }
@@ -422,6 +427,17 @@ export class TodoStore {
     if (!tarefa || tarefa.arquivadaEm) return false;
     tarefa.energia = energia;
     tarefa.atualizadaEm = agora.toISOString();
+    this.salvar();
+    return true;
+  }
+
+  definirPrazo(id, prazo) {
+    const prazoLimpo = prazo === null || prazo === '' ? null : limparPrazo(prazo);
+    if (prazo !== null && prazo !== '' && !prazoLimpo) return false;
+    const tarefa = this.tarefas.find((item) => item.id === id && !item.arquivadaEm);
+    if (!tarefa) return false;
+    tarefa.prazo = prazoLimpo;
+    tarefa.atualizadaEm = new Date().toISOString();
     this.salvar();
     return true;
   }
