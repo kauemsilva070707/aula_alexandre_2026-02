@@ -40,7 +40,7 @@
             <option value="media" selected>Média</option>
             <option value="baixa">Baixa</option>
           </select>
-          <label class="sr-only" for="todo-energy">Nível de energia</label>
+          <label class="sr-only" for="todo-energy">Energia necessária para executar, independente da prioridade</label>
           <select id="todo-energy" name="energy">
             <option value="alta">Energia alta</option>
             <option value="media" selected>Energia média</option>
@@ -52,6 +52,7 @@
           <input id="todo-estimated-time" name="estimated-time" type="number" min="0" step="any" placeholder="Estimativa (h)" />
           <button type="submit">Adicionar</button>
         </form>
+        <p class="composer-hint">Prioridade indica importância; energia indica o nível necessário para executar. São campos independentes.</p>
         <div class="copilot-actions" aria-label="Ações do Co-Piloto">
           <button id="copilot-breakdown" type="button">Gerar subtarefas com IA</button>
           <button id="copilot-suggest" type="button">Sugerir tempo e prioridade</button>
@@ -152,6 +153,29 @@
           </div>
         </section>
 
+        <section class="retrospective" aria-labelledby="retrospective-heading">
+          <div class="retrospective__heading">
+            <p class="label">Feedback interpretativo</p>
+            <h3 id="retrospective-heading">Retrospectiva inteligente</h3>
+            <p>Analisa tarefas concluídas. Sem proxy de IA configurado, gera um resumo local; prioridade e energia são avaliadas separadamente.</p>
+          </div>
+          <div class="retrospective__controls">
+            <label for="retrospective-period">Período</label>
+            <select id="retrospective-period">
+              <option value="dia">Hoje</option>
+              <option value="semana">Esta semana</option>
+            </select>
+            <button id="analyze-productivity" type="button">Analisar minha produtividade</button>
+          </div>
+          <p id="retrospective-feedback" role="status" aria-live="polite">
+            São necessárias pelo menos 2 tarefas concluídas com horário e energia registrados no período.
+          </p>
+          <article id="retrospective-output" class="retrospective__output" aria-live="polite" hidden>
+            <h4 id="retrospective-title"></h4>
+            <p id="retrospective-text"></p>
+          </article>
+        </section>
+
         <div>
           <label>
             <input id="toggle-all-tasks" type="checkbox" aria-label="Marcar ou desmarcar todas as tarefas" disabled />
@@ -167,11 +191,11 @@
 
         <!-- Seção de Ações de Dados -->
         <div class="data-actions">
-          <button id="btn-export">Exportar Tarefas</button>
+          <button id="btn-export" type="button">Exportar Tarefas</button>
           
           <!-- Input de arquivo oculto acionado por um botão ou direto -->
           <input type="file" id="input-import" accept=".json" style="display: none;" />
-          <button id="btn-import-trigger">Importar Tarefas</button>
+          <button id="btn-import-trigger" type="button">Importar Tarefas</button>
         </div>
 
         <!-- Div opcional para exibir mensagens de erro/sucesso -->

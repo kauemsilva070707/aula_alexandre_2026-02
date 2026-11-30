@@ -111,11 +111,20 @@ function limparDataHora(dataHora) {
 }
 
 function normalizarTarefa(tarefa) {
-  const { criadaEm, horario, arquivadaEm, ...dados } = tarefa;
+  const {
+    criadaEm,
+    horario,
+    arquivadaEm,
+    concluidaEm,
+    energiaAoConcluir,
+    prioridadeAoConcluir,
+    ...dados
+  } = tarefa;
   const atualizadaEm = limparDataHora(tarefa.atualizadaEm)
     || limparDataHora(criadaEm)
     || new Date().toISOString();
   const dataArquivamento = limparDataHora(arquivadaEm);
+  const dataConclusao = tarefa.concluida ? limparDataHora(concluidaEm) : null;
   return {
     ...dados,
     titulo: limparTitulo(tarefa.titulo),
@@ -127,6 +136,11 @@ function normalizarTarefa(tarefa) {
     atualizadaEm,
     ...(limparHorario(horario) ? { horario: limparHorario(horario) } : {}),
     ...(dataArquivamento ? { arquivadaEm: dataArquivamento } : {}),
+    ...(dataConclusao ? { concluidaEm: dataConclusao } : {}),
+    ...(dataConclusao && ENERGIAS.includes(energiaAoConcluir) ? { energiaAoConcluir } : {}),
+    ...(dataConclusao && PRIORIDADES.includes(prioridadeAoConcluir)
+      ? { prioridadeAoConcluir }
+      : {}),
   };
 }
 
@@ -146,6 +160,9 @@ export class TodoStore {
       || tarefa.energia !== this.tarefas[indice].energia
       || tarefa.atualizadaEm !== this.tarefas[indice].atualizadaEm
       || tarefa.arquivadaEm !== this.tarefas[indice].arquivadaEm
+      || tarefa.concluidaEm !== this.tarefas[indice].concluidaEm
+      || tarefa.energiaAoConcluir !== this.tarefas[indice].energiaAoConcluir
+      || tarefa.prioridadeAoConcluir !== this.tarefas[indice].prioridadeAoConcluir
       || Object.hasOwn(this.tarefas[indice], 'criadaEm')
     ))) {
       this.tarefas = tarefasNormalizadas;
@@ -241,6 +258,24 @@ export class TodoStore {
         && limparDataHora(tarefa.atualizadaEm) !== tarefa.atualizadaEm
       ) {
         throw new Error(`A data de atualização da tarefa na posição ${indice + 1} é inválida.`);
+      }
+      if (
+        tarefa.concluidaEm !== undefined
+        && limparDataHora(tarefa.concluidaEm) !== tarefa.concluidaEm
+      ) {
+        throw new Error(`A data de conclusão da tarefa na posição ${indice + 1} é inválida.`);
+      }
+      if (
+        tarefa.energiaAoConcluir !== undefined
+        && !ENERGIAS.includes(tarefa.energiaAoConcluir)
+      ) {
+        throw new Error(`A energia na conclusão da tarefa na posição ${indice + 1} é inválida.`);
+      }
+      if (
+        tarefa.prioridadeAoConcluir !== undefined
+        && !PRIORIDADES.includes(tarefa.prioridadeAoConcluir)
+      ) {
+        throw new Error(`A prioridade na conclusão da tarefa na posição ${indice + 1} é inválida.`);
       }
       if (
         tarefa.arquivadaEm !== undefined
@@ -352,6 +387,15 @@ export class TodoStore {
     if (!tarefa) return;
     tarefa.concluida = !tarefa.concluida;
     tarefa.atualizadaEm = new Date().toISOString();
+    if (tarefa.concluida) {
+      tarefa.concluidaEm = tarefa.atualizadaEm;
+      tarefa.energiaAoConcluir = tarefa.energia;
+      tarefa.prioridadeAoConcluir = tarefa.prioridade;
+    } else {
+      delete tarefa.concluidaEm;
+      delete tarefa.energiaAoConcluir;
+      delete tarefa.prioridadeAoConcluir;
+    }
     this.salvar();
   }
 
@@ -360,12 +404,27 @@ export class TodoStore {
     if (tarefasAtivas.length === 0) return;
     const concluirTodas = !tarefasAtivas.every((tarefa) => tarefa.concluida);
     const atualizadaEm = new Date().toISOString();
-    this.tarefas = this.tarefas.map((tarefa) => ({
-      ...tarefa,
-      ...(tarefa.arquivadaEm
-        ? {}
-        : { concluida: concluirTodas, atualizadaEm }),
-    }));
+    this.tarefas = this.tarefas.map((tarefa) => {
+      if (tarefa.arquivadaEm) return tarefa;
+      if (concluirTodas) {
+        if (tarefa.concluida) return { ...tarefa, atualizadaEm };
+        return {
+          ...tarefa,
+          concluida: true,
+          concluidaEm: atualizadaEm,
+          energiaAoConcluir: tarefa.energia,
+          prioridadeAoConcluir: tarefa.prioridade,
+          atualizadaEm,
+        };
+      }
+      const {
+        concluidaEm,
+        energiaAoConcluir,
+        prioridadeAoConcluir,
+        ...dados
+      } = tarefa;
+      return { ...dados, concluida: false, atualizadaEm };
+    });
     this.salvar();
   }
 

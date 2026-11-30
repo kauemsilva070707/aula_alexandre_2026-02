@@ -22,7 +22,10 @@ createServer((request, response) => {
     return;
   }
 
-  response.writeHead(200, { 'Content-Type': mime[extname(candidate)] ?? 'application/octet-stream' });
+  response.writeHead(200, {
+    'Content-Type': mime[extname(candidate)] ?? 'application/octet-stream',
+    'Cache-Control': 'no-store',
+  });
   createReadStream(candidate).pipe(response);
 }).listen(port, () => {
   console.log(`TodoLab disponível em http://localhost:${port}`);

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'todolab-shell-v1';
+const CACHE_NAME = 'todolab-shell-v3';
 const APP_SHELL = [
   './',
   './index.html',
@@ -8,6 +8,7 @@ const APP_SHELL = [
   './src/app.js',
   './src/store.js',
   './src/task-views.js',
+  './src/retrospective.js',
   './src/copilot.js',
   './src/focus.js',
   './src/toast.js',
@@ -16,7 +17,10 @@ const APP_SHELL = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_SHELL))
+      .then((cache) => cache.addAll(APP_SHELL.map((path) => new Request(
+        new URL(path, self.registration.scope),
+        { cache: 'reload' },
+      ))))
       .then(() => self.skipWaiting()),
   );
 });
@@ -39,7 +43,7 @@ self.addEventListener('fetch', (event) => {
 
   event.respondWith((async () => {
     try {
-      const response = await fetch(request);
+      const response = await fetch(request, { cache: 'no-cache' });
       if (response.ok && response.type === 'basic') {
         try {
           const cache = await caches.open(CACHE_NAME);

@@ -76,6 +76,7 @@ input, button { font: inherit; }
 .composer input:focus { border-color: var(--acid); box-shadow: inset 4px 0 0 var(--acid); }
 .composer button { padding: 0 24px; color: #101210; background: var(--acid); border: 1px solid var(--acid); cursor: pointer; font-weight: 500; }
 .composer button:hover { background: var(--ink); border-color: var(--ink); }
+.composer-hint { margin: -12px 26px 18px; color: var(--muted); font-size: .68rem; line-height: 1.5; }
 .copilot-actions { display: flex; flex-wrap: wrap; gap: 10px; padding: 0 26px 20px; border-bottom: 1px solid var(--line); }
 .copilot-actions button { padding: 9px 13px; color: var(--acid); background: transparent; border: 1px solid var(--acid); cursor: pointer; }
 .copilot-actions button:disabled { cursor: wait; opacity: .6; }
@@ -253,6 +254,52 @@ input, button { font: inherit; }
 .stat-card--completed, .stat-card--progress { border-top-color: var(--acid); }
 .stat-card--completed strong, .stat-card--progress strong { color: var(--acid); }
 
+.retrospective {
+  display: grid;
+  gap: 14px;
+  padding: 22px 26px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(110deg, rgb(199 255 67 / 5%), transparent 75%);
+}
+.retrospective__heading h3, .retrospective__output h4 {
+  margin: 0 0 7px;
+  font-family: 'Bodoni MT', Didot, Georgia, serif;
+  font-size: 1.45rem;
+  font-weight: 400;
+}
+.retrospective__heading > p:last-child, #retrospective-feedback, .retrospective__output p {
+  margin: 0;
+  color: var(--muted);
+  font-size: .78rem;
+  line-height: 1.6;
+}
+.retrospective__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.retrospective__controls label { color: var(--muted); font-size: .75rem; }
+.retrospective__controls select, .retrospective__controls button {
+  min-height: 40px;
+  padding: 8px 12px;
+  color: var(--ink);
+  background: #101310;
+  border: 1px solid var(--line);
+}
+.retrospective__controls button { color: var(--acid); border-color: var(--acid); cursor: pointer; }
+.retrospective__controls button:disabled, .retrospective__controls select:disabled {
+  cursor: wait;
+  opacity: .6;
+}
+.retrospective__output {
+  padding: 16px;
+  border-left: 2px solid var(--acid);
+  background: rgb(16 19 16 / 75%);
+}
+.retrospective__output h4 { color: var(--acid); }
+
 .todo-list { list-style: none; margin: 0; padding: 0 26px; }
 .todo { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 16px; min-height: 64px; border-bottom: 1px solid var(--line); animation: arrive .25s ease-out both; }
 .todo input, #toggle-all-tasks { width: 19px; height: 19px; accent-color: var(--acid); }
@@ -306,6 +353,7 @@ input, button { font: inherit; }
   .composer { grid-template-columns: minmax(0, 1fr); }
   .composer input { border-right: 1px solid var(--line); }
   .composer button { min-height: 50px; }
+  .composer-hint { margin: -10px 20px 16px; }
   .task-controls { grid-template-columns: 1fr; gap: 16px; padding: 20px; }
   .task-controls__filters { min-width: 0; }
   .filter-options button { flex: 1; }
@@ -314,6 +362,9 @@ input, button { font: inherit; }
   .calendar-day { margin-right: 20px; margin-left: 20px; }
   .app-sharing { padding: 14px 20px; }
   .task-stats { padding: 20px; }
+  .retrospective { padding: 20px; }
+  .retrospective__controls { align-items: stretch; flex-direction: column; }
+  .retrospective__controls select, .retrospective__controls button { width: 100%; }
   .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
   .stat-card { min-height: 100px; padding: 13px; }
   .stat-card strong { font-size: 1.9rem; }

@@ -1,4 +1,5 @@
 const ERRO_COPILOTO = 'Não foi possível usar o Co-Piloto agora. Você ainda pode salvar a tarefa manualmente.';
+const ERRO_RETROSPECTIVA = 'Não foi possível gerar a retrospectiva. Verifique a conexão e tente novamente.';
 const PRIORIDADES = ['alta', 'media', 'baixa'];
 
 export function interpretarEntradaNatural(entrada, agora = new Date()) {
@@ -112,6 +113,66 @@ export async function consultarCopiloto(acao, titulo, {
     return { tempoEstimado: dados.tempoEstimado, prioridade: dados.prioridade };
   } catch {
     throw new Error(ERRO_COPILOTO);
+  } finally {
+    clearTimeout(temporizador);
+  }
+}
+
+export async function consultarRetrospectiva(historico, {
+  endpoint = globalThis.TODOLAB_COPILOT_ENDPOINT,
+  fetchImpl = globalThis.fetch,
+  timeoutMs = 10000,
+} = {}) {
+  if (
+    !historico
+    || !['dia', 'semana'].includes(historico.periodo)
+    || !Array.isArray(historico.tarefas)
+    || typeof historico.inicio !== 'string'
+    || typeof historico.fim !== 'string'
+  ) {
+    throw new Error('O histórico da retrospectiva é inválido.');
+  }
+  if (typeof endpoint !== 'string' || !endpoint.trim() || typeof fetchImpl !== 'function') {
+    throw new Error(ERRO_RETROSPECTIVA);
+  }
+
+  const controlador = typeof AbortController === 'function' ? new AbortController() : null;
+  let temporizador;
+  try {
+    const dados = await Promise.race([
+      (async () => {
+        const resposta = await fetchImpl(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            acao: 'retrospectiva',
+            periodo: historico.periodo,
+            inicio: historico.inicio,
+            fim: historico.fim,
+            tarefas: historico.tarefas,
+          }),
+          ...(controlador ? { signal: controlador.signal } : {}),
+        });
+        if (!resposta?.ok) throw new Error('resposta inválida');
+        return resposta.json();
+      })(),
+      new Promise((_, rejeitar) => {
+        temporizador = setTimeout(() => {
+          controlador?.abort();
+          rejeitar(new Error('timeout'));
+        }, timeoutMs);
+      }),
+    ]);
+
+    if (!dados || typeof dados !== 'object' || Array.isArray(dados)) {
+      throw new Error('resposta inválida');
+    }
+    if (typeof dados.relatorio !== 'string' || !dados.relatorio.trim()) {
+      throw new Error('resposta inválida');
+    }
+    return dados.relatorio.trim();
+  } catch {
+    throw new Error(ERRO_RETROSPECTIVA);
   } finally {
     clearTimeout(temporizador);
   }

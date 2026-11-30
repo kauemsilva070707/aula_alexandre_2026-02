@@ -50,6 +50,10 @@ export function mostrarToastConclusao() {
   return mostrarToast('Tarefa concluída!');
 }
 
+export function mostrarToastReabertura() {
+  return mostrarToast('Tarefa reaberta; status pendente.');
+}
+
 export function mostrarToastExclusao() {
   return mostrarToast('Tarefa excluída com sucesso!');
 }

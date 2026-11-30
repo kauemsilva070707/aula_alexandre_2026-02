@@ -5,15 +5,29 @@ import {
   temTarefasConcluidas,
   TodoStore,
 } from './store.js';
-import { consultarCopiloto, interpretarEntradaNatural } from './copilot.js';
+import {
+  consultarCopiloto,
+  consultarRetrospectiva,
+  interpretarEntradaNatural,
+} from './copilot.js';
 import {
   CronometroFoco,
   DURACAO_POMODORO_SEGUNDOS,
   formatarContagemFoco,
   iniciarSomAmbiente,
 } from './focus.js';
-import { mostrarToastAdicao, mostrarToastConclusao, mostrarToastExclusao } from './toast.js';
+import {
+  mostrarToastAdicao,
+  mostrarToastConclusao,
+  mostrarToastExclusao,
+  mostrarToastReabertura,
+} from './toast.js';
 import { agruparTarefasPorVisualizacao, criarLinkDoApp } from './task-views.js';
+import {
+  gerarRetrospectivaLocal,
+  montarHistoricoRetrospectiva,
+  temDadosSuficientesParaRetrospectiva,
+} from './retrospective.js';
 
 const store = new TodoStore();
 const form = document.querySelector('#todo-form');
@@ -53,6 +67,12 @@ const shareAppButton = document.querySelector('#share-app-link');
 const shareAppUrl = document.querySelector('#share-app-url');
 const shareFeedback = document.querySelector('#share-feedback');
 const localModeStatus = document.querySelector('#local-mode-status');
+const retrospectivePeriod = document.querySelector('#retrospective-period');
+const retrospectiveButton = document.querySelector('#analyze-productivity');
+const retrospectiveFeedback = document.querySelector('#retrospective-feedback');
+const retrospectiveOutput = document.querySelector('#retrospective-output');
+const retrospectiveTitle = document.querySelector('#retrospective-title');
+const retrospectiveText = document.querySelector('#retrospective-text');
 let tarefaEmEdicao = null;
 let filtroStatus = 'todas';
 let visualizacao = 'lista';
@@ -123,7 +143,8 @@ function render() {
     checkbox.setAttribute('aria-label', `Marcar ${tarefa.titulo} como concluída`);
     checkbox.addEventListener('change', () => {
       store.alternar(tarefa.id);
-      mostrarToastConclusao();
+      if (checkbox.checked) mostrarToastConclusao();
+      else mostrarToastReabertura();
       render();
     });
 
@@ -332,7 +353,8 @@ function criarCartaoDeVisualizacao(tarefa) {
   checkbox.setAttribute('aria-label', `Marcar ${tarefa.titulo} como concluída`);
   checkbox.addEventListener('change', () => {
     store.alternar(tarefa.id);
-    mostrarToastConclusao();
+    if (checkbox.checked) mostrarToastConclusao();
+    else mostrarToastReabertura();
     render();
   });
 
@@ -618,7 +640,8 @@ clearCompletedButton.addEventListener('click', () => {
 
 toggleAllCheckbox.addEventListener('change', () => {
   store.alternarTodas();
-  mostrarToastConclusao();
+  if (toggleAllCheckbox.checked) mostrarToastConclusao();
+  else mostrarToastReabertura();
   render();
 });
 
@@ -631,18 +654,6 @@ function formatarTempo(tempo) {
   return tempo === null ? 'não definido' : `${tempo} h`;
 }
 
-store.archivarTarefasAntigas();
-atualizarEstadoLocal();
-render();
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').catch((error) => {
-    localModeStatus.textContent = `Cache offline indisponível: ${error.message}`;
-  });
-}
-setInterval(() => {
-  if (store.archivarTarefasAntigas().length > 0) render();
-}, 60_000);
-
 document.getElementById('btn-export').addEventListener('click', () => {
   const tarefas = store.listar();
   if (tarefas.length === 0) {
@@ -651,14 +662,21 @@ document.getElementById('btn-export').addEventListener('click', () => {
   }
 
   const blob = new Blob([store.exportar()], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const downloadAnchor = document.createElement('a');
-  downloadAnchor.href = url;
-  downloadAnchor.download = `todolist-backup-${new Date().toISOString().slice(0, 10)}.json`;
-  document.body.appendChild(downloadAnchor);
-  downloadAnchor.click();
-  document.body.removeChild(downloadAnchor);
-  URL.revokeObjectURL(url);
+  let url;
+  try {
+    url = URL.createObjectURL(blob);
+    const downloadAnchor = document.createElement('a');
+    downloadAnchor.href = url;
+    downloadAnchor.download = `todolist-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(downloadAnchor);
+    downloadAnchor.click();
+    document.body.removeChild(downloadAnchor);
+    exibirSucesso('Arquivo de tarefas exportado.');
+  } catch (error) {
+    exibirErro(`Não foi possível exportar as tarefas: ${error.message}`);
+  } finally {
+    if (url) globalThis.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 });
 
 const btnImportTrigger = document.getElementById('btn-import-trigger');
@@ -670,11 +688,12 @@ btnImportTrigger.addEventListener('click', () => {
 });
 
 inputImport.addEventListener('change', async (event) => {
-  const file = event.target.files[0];
+  const file = event.target.files?.[0];
   if (!file) return;
 
-  const formatoJson = file.type === 'application/json'
-    || file.type.endsWith('+json')
+  const tipoArquivo = typeof file.type === 'string' ? file.type : '';
+  const formatoJson = tipoArquivo === 'application/json'
+    || tipoArquivo.endsWith('+json')
     || /\.json$/i.test(file.name);
   if (!formatoJson) {
     exibirErro('Formato de arquivo inválido. Selecione um arquivo JSON.');
@@ -684,16 +703,14 @@ inputImport.addEventListener('change', async (event) => {
 
   try {
     store.importar(await file.text());
+    arquivarTarefasAntigas();
+    render();
+    exibirSucesso('Tarefas importadas com sucesso!');
   } catch (error) {
-    exibirErro(`Erro ao importar: ${error.message}`);
-    return;
+    exibirErro(`Erro ao importar as tarefas: ${error.message}`);
   } finally {
     inputImport.value = '';
   }
-
-  store.archivarTarefasAntigas();
-  render();
-  exibirSucesso('Tarefas importadas com sucesso!');
 });
 
 const breakdownButton = document.querySelector('#copilot-breakdown');
@@ -747,6 +764,69 @@ suggestButton.addEventListener('click', async () => {
   }
 });
 
+retrospectivePeriod.addEventListener('change', () => {
+  retrospectiveFeedback.textContent = '';
+  retrospectiveOutput.hidden = true;
+  retrospectiveText.textContent = '';
+});
+
+retrospectiveButton.addEventListener('click', async () => {
+  retrospectiveOutput.hidden = true;
+  retrospectiveFeedback.textContent = 'Verificando tarefas concluídas no período...';
+
+  let historico;
+  try {
+    historico = montarHistoricoRetrospectiva(
+      store.listar(),
+      retrospectivePeriod.value,
+    );
+  } catch (error) {
+    retrospectiveFeedback.textContent = error.message;
+    return;
+  }
+
+  if (!temDadosSuficientesParaRetrospectiva(historico)) {
+    const quantidade = historico.tarefas.length;
+    const rotulo = quantidade === 1 ? 'tarefa concluída' : 'tarefas concluídas';
+    retrospectiveFeedback.textContent = (
+      `Há ${quantidade} ${rotulo} com horário e energia válidos neste período. `
+      + 'Conclua pelo menos 2 tarefas ou escolha a semana para ampliar o recorte.'
+    );
+    return;
+  }
+
+  retrospectiveButton.disabled = true;
+  retrospectivePeriod.disabled = true;
+  retrospectiveFeedback.textContent = 'Analisando sua produtividade...';
+  try {
+    const endpoint = obterEndpointCopiloto();
+    if (typeof endpoint !== 'string' || !endpoint.trim()) {
+      retrospectiveTitle.textContent = retrospectivePeriod.value === 'dia'
+        ? 'Retrospectiva local de hoje (sem IA)'
+        : 'Retrospectiva local desta semana (sem IA)';
+      retrospectiveText.textContent = gerarRetrospectivaLocal(historico);
+      retrospectiveOutput.hidden = false;
+      retrospectiveFeedback.textContent = 'Relatório local gerado. Configure o proxy para habilitar a análise por IA.';
+      return;
+    }
+
+    const relatorio = await consultarRetrospectiva(historico, {
+      endpoint,
+    });
+    retrospectiveTitle.textContent = retrospectivePeriod.value === 'dia'
+      ? 'Retrospectiva de hoje'
+      : 'Retrospectiva desta semana';
+    retrospectiveText.textContent = relatorio;
+    retrospectiveOutput.hidden = false;
+    retrospectiveFeedback.textContent = 'Análise concluída.';
+  } catch (error) {
+    retrospectiveFeedback.textContent = error.message;
+  } finally {
+    retrospectiveButton.disabled = false;
+    retrospectivePeriod.disabled = false;
+  }
+});
+
 function obterEndpointCopiloto() {
   return document.querySelector('meta[name="todolab-copilot-endpoint"]')?.content
     || globalThis.TODOLAB_COPILOT_ENDPOINT;
@@ -769,3 +849,45 @@ function exibirSucesso(mensagem) {
     alert(mensagem);
   }
 }
+
+function arquivarTarefasAntigas() {
+  if (typeof store.archivarTarefasAntigas === 'function') {
+    return store.archivarTarefasAntigas();
+  }
+
+  localModeStatus.textContent = (
+    'Armazenamento legado: arquivamento automático está em modo de compatibilidade.'
+  );
+  const agora = new Date();
+  const limite = agora.getTime() - (15 * 24 * 60 * 60 * 1000);
+  const tarefas = store.listar();
+  const antigas = tarefas.filter((tarefa) => (
+    !tarefa.arquivadaEm && Date.parse(tarefa.atualizadaEm) < limite
+  ));
+  if (antigas.length === 0) return [];
+
+  const idsAntigos = new Set(antigas.map((tarefa) => tarefa.id));
+  const dataArquivamento = agora.toISOString();
+  store.importar(JSON.stringify(tarefas.map((tarefa) => (
+    idsAntigos.has(tarefa.id) ? { ...tarefa, arquivadaEm: dataArquivamento } : tarefa
+  ))));
+  return antigas.map((tarefa) => ({ ...tarefa, arquivadaEm: dataArquivamento }));
+}
+
+try {
+  atualizarEstadoLocal();
+  arquivarTarefasAntigas();
+  render();
+} catch (error) {
+  exibirErro(`Não foi possível iniciar a lista de tarefas: ${error.message}`);
+}
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch((error) => {
+    localModeStatus.textContent = `Cache offline indisponível: ${error.message}`;
+  });
+}
+
+setInterval(() => {
+  if (arquivarTarefasAntigas().length > 0) render();
+}, 60_000);
