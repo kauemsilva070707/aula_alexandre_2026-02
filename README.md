@@ -30,7 +30,9 @@ Cada Issue, Pull Request, revisão e decisão de merge deste repositório é tam
 
 Um gerenciador de tarefas no estilo TodoMVC, em JavaScript puro, sem dependências externas. Ele chega até vocês **incompleto e sem teste automatizado nenhum** — porque é assim que software chega na vida real.
 
-**Funciona hoje:** adicionar tarefas com prioridade e prazo máximo de conclusão, listar, editar, concluir individualmente ou em lote, remover tarefas concluídas em lote, buscar por nome, filtrar por status, ordenar por prioridade ou pelo prazo mais próximo e persistir tarefas no navegador (`localStorage`).
+**Funciona hoje:** adicionar tarefas com descrição, prazo máximo e estimativa de tempo obrigatórios, além de prioridade e energia; listar, editar todos os campos, concluir individualmente ou em lote, remover tarefas concluídas em lote, buscar por nome, filtrar por status/energia, ordenar por prioridade ou pelo prazo mais próximo, usar o Modo Foco Pomodoro com sons ambientes e revisar tarefas antigas no Cemitério. O tempo gasto pode ser preenchido posteriormente. Os dados são persistidos no navegador (`localStorage`).
+
+Tarefas sem atualização por mais de 15 dias são arquivadas, nunca descartadas automaticamente. O Cemitério oferece reativação e descarte com confirmação. Tarefas legadas sem data conhecida recebem a data da migração como última atualização.
 
 **Ainda não existe:** seleção em massa, acessibilidade aprofundada e tratamento de erro — cada um desses vira uma rodada da disciplina.
 
@@ -64,7 +66,17 @@ Para executar os testes unitários das regras de negócio:
 npm test
 ```
 
+### Configuração do Co-Piloto
+
+Os recursos de IA podem usar um endpoint de proxy configurado em `meta[name="todolab-copilot-endpoint"]` (ou `globalThis.TODOLAB_COPILOT_ENDPOINT`). O proxy deve aceitar `POST` com `{ "acao": "decompor" | "sugerir", "titulo": "..." }`. Para `decompor`, responda `{ "subtarefas": ["..."] }`; para `sugerir`, `{ "tempoEstimado": 1.5, "prioridade": "alta" | "media" | "baixa" }`. Sem proxy, subtarefas, prioridade e tempo são sugeridos por regras locais determinísticas, identificadas na interface como “sem IA”. Subtarefas locais herdam prazo, prioridade e energia da tarefa principal e dividem igualmente a estimativa total. A retrospectiva também é local e heurística sem proxy; ela exige pelo menos duas tarefas concluídas com horário de conclusão e energia válidos. Tarefas legadas sem data real de conclusão não entram no relatório. Com proxy, a retrospectiva envia `{ "acao": "retrospectiva", "periodo": "dia" | "semana", "inicio": "...", "fim": "...", "tarefas": [{ "titulo": "...", "concluidaEm": "...", "prioridade": "alta" | "media" | "baixa", "energia": "alta" | "media" | "baixa", "tempoGasto": 1.5 }] }` e espera `{ "relatorio": "..." }`. Prioridade (importância) e energia (nível necessário para executar) são campos independentes; ambos são registrados no momento da conclusão. O período semanal vai de segunda-feira a segunda-feira (fim exclusivo), no fuso local do usuário. Só os dados do período são enviados após o usuário acionar a análise. A chave do provedor de IA deve permanecer no proxy, nunca no navegador; falhas/timeout de um proxy configurado exibem mensagem amigável e permitem tentar novamente.
+
 O mesmo gate (`lint` + `build`) roda no GitHub Actions em cada `push` e pull request — é o workflow **Quality Gate 0**, em `.github/workflows/quality-gate.yml`.
+
+### Visualizações e uso offline local
+
+As tarefas podem ser exibidas em Lista, Kanban (arraste cartões entre pendentes e concluídas) e Calendário (agrupado por prazo). O service worker mantém o shell do app disponível offline após a primeira visita; alterações continuam sendo gravadas no `localStorage` deste navegador.
+
+O botão de compartilhar envia ou copia somente a URL pública do app. Como este repositório não possui backend de colaboração, a URL não é um convite de uso único, não transmite tarefas entre dispositivos, não exibe autoria compartilhada e não sincroniza alterações com um servidor ao reconectar. Para isso, é necessário implantar um backend com WebSockets e armazenamento compartilhado.
 
 ## Papéis da fábrica
 

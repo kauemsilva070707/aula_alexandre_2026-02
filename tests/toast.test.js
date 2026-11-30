@@ -6,6 +6,7 @@ import {
   mostrarToastAdicao,
   mostrarToastConclusao,
   mostrarToastExclusao,
+  mostrarToastReabertura,
 } from '../src/toast.js';
 
 function criarDocumentoFake() {
@@ -69,18 +70,21 @@ function executarTesteToast() {
     const toastConclusao = mostrarToastConclusao();
     assert.equal(toastConclusao.textContent, 'Tarefa concluída!');
 
+    const toastReabertura = mostrarToastReabertura();
+    assert.equal(toastReabertura.textContent, 'Tarefa reaberta; status pendente.');
+
     const toastExclusao = mostrarToastExclusao();
     assert.equal(toastExclusao.textContent, 'Tarefa excluída com sucesso!');
 
     assert.equal(mostrarToast('   '), null);
     assert.equal(mostrarToast(''), null);
-    assert.equal(agendamentos.length, 3);
+    assert.equal(agendamentos.length, 4);
   } finally {
     globalThis.document = originalDocument;
     globalThis.setTimeout = originalSetTimeout;
   }
 }
 
-test('toast confirma adição, conclusão e exclusão e ignora mensagens vazias', () => {
+test('toast confirma adição, conclusão, reabertura e exclusão e ignora mensagens vazias', () => {
   executarTesteToast();
 });

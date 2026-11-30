@@ -1,5 +1,7 @@
 const CHAVE = 'todolab:tarefas';
 const PRIORIDADES = ['alta', 'media', 'baixa'];
+const ENERGIAS = ['alta', 'media', 'baixa'];
+const IDADE_LIMITE_TAREFA_MS = 15 * 24 * 60 * 60 * 1000;
 
 export function temTarefasConcluidas(tarefas) {
   return tarefas.some((tarefa) => tarefa.concluida);
@@ -9,6 +11,12 @@ export function temDesvioDeEstimativa(tarefa) {
   return Number.isFinite(tarefa.tempoEstimado)
     && Number.isFinite(tarefa.tempoGasto)
     && tarefa.tempoGasto > tarefa.tempoEstimado;
+}
+
+export function filtrarTarefasPorEnergia(tarefas, energia = 'todas') {
+  if (!['todas', ...ENERGIAS].includes(energia)) return [];
+  if (energia === 'todas') return [...tarefas];
+  return tarefas.filter((tarefa) => (ENERGIAS.includes(tarefa.energia) ? tarefa.energia : 'media') === energia);
 }
 
 export function filtrarOrdenarTarefas(
@@ -59,6 +67,8 @@ function criarTarefa(titulo, prioridade = 'media', prazo = null, tempoEstimado =
     prazo,
     tempoEstimado,
     tempoGasto: 0,
+    energia: 'media',
+    atualizadaEm: new Date().toISOString(),
   };
 }
 
@@ -90,8 +100,31 @@ function limparPrazo(prazo) {
   return prazo;
 }
 
+function limparHorario(horario) {
+  if (typeof horario !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(horario)) return null;
+  return horario;
+}
+
+function limparDataHora(dataHora) {
+  if (typeof dataHora !== 'string' || !Number.isFinite(Date.parse(dataHora))) return null;
+  return new Date(dataHora).toISOString();
+}
+
 function normalizarTarefa(tarefa) {
-  const { criadaEm, ...dados } = tarefa;
+  const {
+    criadaEm,
+    horario,
+    arquivadaEm,
+    concluidaEm,
+    energiaAoConcluir,
+    prioridadeAoConcluir,
+    ...dados
+  } = tarefa;
+  const atualizadaEm = limparDataHora(tarefa.atualizadaEm)
+    || limparDataHora(criadaEm)
+    || new Date().toISOString();
+  const dataArquivamento = limparDataHora(arquivadaEm);
+  const dataConclusao = tarefa.concluida ? limparDataHora(concluidaEm) : null;
   return {
     ...dados,
     titulo: limparTitulo(tarefa.titulo),
@@ -99,6 +132,15 @@ function normalizarTarefa(tarefa) {
     prazo: limparPrazo(tarefa.prazo),
     tempoEstimado: tempoValido(tarefa.tempoEstimado) ? tarefa.tempoEstimado : null,
     tempoGasto: tempoValido(tarefa.tempoGasto) ? tarefa.tempoGasto : 0,
+    energia: ENERGIAS.includes(tarefa.energia) ? tarefa.energia : 'media',
+    atualizadaEm,
+    ...(limparHorario(horario) ? { horario: limparHorario(horario) } : {}),
+    ...(dataArquivamento ? { arquivadaEm: dataArquivamento } : {}),
+    ...(dataConclusao ? { concluidaEm: dataConclusao } : {}),
+    ...(dataConclusao && ENERGIAS.includes(energiaAoConcluir) ? { energiaAoConcluir } : {}),
+    ...(dataConclusao && PRIORIDADES.includes(prioridadeAoConcluir)
+      ? { prioridadeAoConcluir }
+      : {}),
   };
 }
 
@@ -114,6 +156,13 @@ export class TodoStore {
       || tarefa.prazo !== this.tarefas[indice].prazo
       || tarefa.tempoEstimado !== this.tarefas[indice].tempoEstimado
       || tarefa.tempoGasto !== this.tarefas[indice].tempoGasto
+      || tarefa.horario !== this.tarefas[indice].horario
+      || tarefa.energia !== this.tarefas[indice].energia
+      || tarefa.atualizadaEm !== this.tarefas[indice].atualizadaEm
+      || tarefa.arquivadaEm !== this.tarefas[indice].arquivadaEm
+      || tarefa.concluidaEm !== this.tarefas[indice].concluidaEm
+      || tarefa.energiaAoConcluir !== this.tarefas[indice].energiaAoConcluir
+      || tarefa.prioridadeAoConcluir !== this.tarefas[indice].prioridadeAoConcluir
       || Object.hasOwn(this.tarefas[indice], 'criadaEm')
     ))) {
       this.tarefas = tarefasNormalizadas;
@@ -136,6 +185,11 @@ export class TodoStore {
 
   listar() {
     return [...this.tarefas];
+  }
+
+  recarregar() {
+    this.tarefas = this.carregar().map(normalizarTarefa);
+    return this.listar();
   }
 
   exportar() {
@@ -193,6 +247,42 @@ export class TodoStore {
       ) {
         throw new Error(`O tempo estimado da tarefa na posição ${indice + 1} é inválido.`);
       }
+      if (tarefa.horario !== undefined && limparHorario(tarefa.horario) !== tarefa.horario) {
+        throw new Error(`O horário da tarefa na posição ${indice + 1} é inválido.`);
+      }
+      if (tarefa.energia !== undefined && !ENERGIAS.includes(tarefa.energia)) {
+        throw new Error(`O nível de energia da tarefa na posição ${indice + 1} é inválido.`);
+      }
+      if (
+        tarefa.atualizadaEm !== undefined
+        && limparDataHora(tarefa.atualizadaEm) !== tarefa.atualizadaEm
+      ) {
+        throw new Error(`A data de atualização da tarefa na posição ${indice + 1} é inválida.`);
+      }
+      if (
+        tarefa.concluidaEm !== undefined
+        && limparDataHora(tarefa.concluidaEm) !== tarefa.concluidaEm
+      ) {
+        throw new Error(`A data de conclusão da tarefa na posição ${indice + 1} é inválida.`);
+      }
+      if (
+        tarefa.energiaAoConcluir !== undefined
+        && !ENERGIAS.includes(tarefa.energiaAoConcluir)
+      ) {
+        throw new Error(`A energia na conclusão da tarefa na posição ${indice + 1} é inválida.`);
+      }
+      if (
+        tarefa.prioridadeAoConcluir !== undefined
+        && !PRIORIDADES.includes(tarefa.prioridadeAoConcluir)
+      ) {
+        throw new Error(`A prioridade na conclusão da tarefa na posição ${indice + 1} é inválida.`);
+      }
+      if (
+        tarefa.arquivadaEm !== undefined
+        && limparDataHora(tarefa.arquivadaEm) !== tarefa.arquivadaEm
+      ) {
+        throw new Error(`A data de arquivamento da tarefa na posição ${indice + 1} é inválida.`);
+      }
       if (tarefa.tempoGasto !== undefined && !tempoValido(tarefa.tempoGasto)) {
         throw new Error(`O tempo gasto da tarefa na posição ${indice + 1} é inválido.`);
       }
@@ -207,7 +297,7 @@ export class TodoStore {
   }
 
   estatisticas() {
-    return calcularEstatisticas(this.tarefas);
+    return calcularEstatisticas(this.tarefas.filter((tarefa) => !tarefa.arquivadaEm));
   }
 
   adicionar(titulo) {
@@ -250,20 +340,131 @@ export class TodoStore {
     return tarefa;
   }
 
+  adicionarComHorario(titulo, prioridade, prazo, horario, tempoEstimado = null) {
+    const tituloLimpo = limparTitulo(titulo);
+    const prazoLimpo = prazo ? limparPrazo(prazo) : null;
+    const horarioLimpo = horario ? limparHorario(horario) : null;
+    if (
+      !tituloLimpo
+      || (prazo && !prazoLimpo)
+      || (horario && !horarioLimpo)
+      || (tempoEstimado !== null && !tempoValido(tempoEstimado))
+    ) {
+      return null;
+    }
+
+    const tarefa = criarTarefa(tituloLimpo, prioridade, prazoLimpo, tempoEstimado);
+    if (horarioLimpo) tarefa.horario = horarioLimpo;
+    this.tarefas.push(tarefa);
+    this.salvar();
+    return tarefa;
+  }
+
+  adicionarSubtarefas(idTarefaPrincipal, titulos) {
+    const tarefaPrincipal = this.tarefas.find((tarefa) => tarefa.id === idTarefaPrincipal);
+    if (!tarefaPrincipal) return [];
+    if (!Array.isArray(titulos) || titulos.length === 0) {
+      throw new Error('A lista de subtarefas deve conter pelo menos uma tarefa.');
+    }
+
+    const titulosLimpos = titulos.map(limparTitulo);
+    if (titulosLimpos.some((titulo) => !titulo)) {
+      throw new Error('Cada subtarefa precisa ter um título válido.');
+    }
+
+    const subtarefas = titulosLimpos.map((titulo) => ({
+      ...criarTarefa(titulo, tarefaPrincipal.prioridade),
+      parentId: tarefaPrincipal.id,
+    }));
+    tarefaPrincipal.atualizadaEm = new Date().toISOString();
+    this.tarefas.push(...subtarefas);
+    this.salvar();
+    return subtarefas;
+  }
+
+  adicionarSubtarefasComDetalhes(
+    idTarefaPrincipal,
+    titulos,
+    { prazo, energia, tempoEstimado } = {},
+  ) {
+    const tarefaPrincipal = this.tarefas.find((tarefa) => tarefa.id === idTarefaPrincipal);
+    if (!tarefaPrincipal) return [];
+
+    const prazoLimpo = limparPrazo(prazo);
+    if (
+      !prazoLimpo
+      || !ENERGIAS.includes(energia)
+      || !tempoValido(tempoEstimado)
+    ) {
+      throw new Error('Prazo, energia e estimativa válidos são obrigatórios para as subtarefas.');
+    }
+
+    const subtarefas = this.adicionarSubtarefas(idTarefaPrincipal, titulos);
+    if (subtarefas.length === 0) return [];
+
+    const estimativaPorTarefa = tempoEstimado / subtarefas.length;
+    const prioridade = tarefaPrincipal.prioridade;
+    const indicePorId = new Map(subtarefas.map((tarefa, indice) => [tarefa.id, indice]));
+    this.tarefas = this.tarefas.map((tarefa) => {
+      const indice = indicePorId.get(tarefa.id);
+      if (indice === undefined) return tarefa;
+      return {
+        ...tarefa,
+        prioridade,
+        energia,
+        prazo: prazoLimpo,
+        tempoEstimado: indice === subtarefas.length - 1
+          ? tempoEstimado - (estimativaPorTarefa * (subtarefas.length - 1))
+          : estimativaPorTarefa,
+      };
+    });
+    this.salvar();
+    return this.tarefas.filter((tarefa) => indicePorId.has(tarefa.id));
+  }
+
   alternar(id) {
     const tarefa = this.tarefas.find((item) => item.id === id);
     if (!tarefa) return;
     tarefa.concluida = !tarefa.concluida;
+    tarefa.atualizadaEm = new Date().toISOString();
+    if (tarefa.concluida) {
+      tarefa.concluidaEm = tarefa.atualizadaEm;
+      tarefa.energiaAoConcluir = tarefa.energia;
+      tarefa.prioridadeAoConcluir = tarefa.prioridade;
+    } else {
+      delete tarefa.concluidaEm;
+      delete tarefa.energiaAoConcluir;
+      delete tarefa.prioridadeAoConcluir;
+    }
     this.salvar();
   }
 
   alternarTodas() {
-    if (this.tarefas.length === 0) return;
-    const concluirTodas = !this.tarefas.every((tarefa) => tarefa.concluida);
-    this.tarefas = this.tarefas.map((tarefa) => ({
-      ...tarefa,
-      concluida: concluirTodas,
-    }));
+    const tarefasAtivas = this.tarefas.filter((tarefa) => !tarefa.arquivadaEm);
+    if (tarefasAtivas.length === 0) return;
+    const concluirTodas = !tarefasAtivas.every((tarefa) => tarefa.concluida);
+    const atualizadaEm = new Date().toISOString();
+    this.tarefas = this.tarefas.map((tarefa) => {
+      if (tarefa.arquivadaEm) return tarefa;
+      if (concluirTodas) {
+        if (tarefa.concluida) return { ...tarefa, atualizadaEm };
+        return {
+          ...tarefa,
+          concluida: true,
+          concluidaEm: atualizadaEm,
+          energiaAoConcluir: tarefa.energia,
+          prioridadeAoConcluir: tarefa.prioridade,
+          atualizadaEm,
+        };
+      }
+      const {
+        concluidaEm,
+        energiaAoConcluir,
+        prioridadeAoConcluir,
+        ...dados
+      } = tarefa;
+      return { ...dados, concluida: false, atualizadaEm };
+    });
     this.salvar();
   }
 
@@ -273,6 +474,7 @@ export class TodoStore {
     const tarefa = this.tarefas.find((item) => item.id === id);
     if (!tarefa) return;
     tarefa.titulo = tituloLimpo;
+    tarefa.atualizadaEm = new Date().toISOString();
     this.salvar();
   }
 
@@ -287,6 +489,7 @@ export class TodoStore {
     tarefa.titulo = tituloLimpo;
     tarefa.prioridade = prioridade;
     tarefa.prazo = prazoLimpo;
+    tarefa.atualizadaEm = new Date().toISOString();
     this.salvar();
     return true;
   }
@@ -310,6 +513,114 @@ export class TodoStore {
     tarefa.prioridade = prioridade;
     tarefa.prazo = prazoLimpo;
     tarefa.tempoGasto = tempoGasto;
+    tarefa.atualizadaEm = new Date().toISOString();
+    this.salvar();
+    return true;
+  }
+
+  editarTarefaComTodosOsDetalhes(
+    id,
+    titulo,
+    prioridade,
+    energia,
+    prazo,
+    tempoEstimado,
+    tempoGasto,
+  ) {
+    const tituloLimpo = limparTitulo(titulo);
+    const prazoLimpo = limparPrazo(prazo);
+    if (
+      !tituloLimpo
+      || !PRIORIDADES.includes(prioridade)
+      || !ENERGIAS.includes(energia)
+      || !prazoLimpo
+      || !tempoValido(tempoEstimado)
+      || !tempoValido(tempoGasto)
+    ) {
+      return false;
+    }
+
+    const tarefa = this.tarefas.find((item) => item.id === id);
+    if (!tarefa) return false;
+
+    tarefa.titulo = tituloLimpo;
+    tarefa.prioridade = prioridade;
+    tarefa.energia = energia;
+    tarefa.prazo = prazoLimpo;
+    tarefa.tempoEstimado = tempoEstimado;
+    tarefa.tempoGasto = tempoGasto;
+    tarefa.atualizadaEm = new Date().toISOString();
+    this.salvar();
+    return true;
+  }
+
+  definirEnergia(id, energia, agora = new Date()) {
+    if (!ENERGIAS.includes(energia) || !(agora instanceof Date) || !Number.isFinite(agora.getTime())) {
+      return false;
+    }
+    const tarefa = this.tarefas.find((item) => item.id === id);
+    if (!tarefa || tarefa.arquivadaEm) return false;
+    tarefa.energia = energia;
+    tarefa.atualizadaEm = agora.toISOString();
+    this.salvar();
+    return true;
+  }
+
+  definirPrazo(id, prazo) {
+    const prazoLimpo = prazo === null || prazo === '' ? null : limparPrazo(prazo);
+    if (prazo !== null && prazo !== '' && !prazoLimpo) return false;
+    const tarefa = this.tarefas.find((item) => item.id === id && !item.arquivadaEm);
+    if (!tarefa) return false;
+    tarefa.prazo = prazoLimpo;
+    tarefa.atualizadaEm = new Date().toISOString();
+    this.salvar();
+    return true;
+  }
+
+  registrarInteracao(id, agora = new Date()) {
+    if (!(agora instanceof Date) || !Number.isFinite(agora.getTime())) return false;
+    const tarefa = this.tarefas.find((item) => item.id === id && !item.arquivadaEm);
+    if (!tarefa) return false;
+    tarefa.atualizadaEm = agora.toISOString();
+    this.salvar();
+    return true;
+  }
+
+  arquivarTarefasAntigas(agora = new Date()) {
+    if (!(agora instanceof Date) || !Number.isFinite(agora.getTime())) {
+      throw new Error('A data de referência para arquivamento é inválida.');
+    }
+    const limite = agora.getTime() - IDADE_LIMITE_TAREFA_MS;
+    const dataArquivamento = agora.toISOString();
+    const antigas = this.tarefas.filter((tarefa) => (
+      !tarefa.arquivadaEm
+      && Date.parse(tarefa.atualizadaEm) < limite
+    ));
+    if (antigas.length === 0) return [];
+
+    for (const tarefa of antigas) tarefa.arquivadaEm = dataArquivamento;
+    this.salvar();
+    return antigas;
+  }
+
+  listarArquivadas() {
+    return this.tarefas.filter((tarefa) => tarefa.arquivadaEm);
+  }
+
+  reativarArquivada(id, agora = new Date()) {
+    if (!(agora instanceof Date) || !Number.isFinite(agora.getTime())) return false;
+    const tarefa = this.tarefas.find((item) => item.id === id && item.arquivadaEm);
+    if (!tarefa) return false;
+    delete tarefa.arquivadaEm;
+    tarefa.atualizadaEm = agora.toISOString();
+    this.salvar();
+    return true;
+  }
+
+  descartarArquivada(id) {
+    const indice = this.tarefas.findIndex((tarefa) => tarefa.id === id && tarefa.arquivadaEm);
+    if (indice === -1) return false;
+    this.tarefas.splice(indice, 1);
     this.salvar();
     return true;
   }
@@ -322,11 +633,12 @@ export class TodoStore {
   }
 
   limparConcluidas() {
-    const quantidadeRemovida = this.tarefas.length
-      - this.tarefas.filter((tarefa) => !tarefa.concluida).length;
+    const quantidadeRemovida = this.tarefas.filter(
+      (tarefa) => !tarefa.arquivadaEm && tarefa.concluida,
+    ).length;
     if (quantidadeRemovida === 0) return 0;
 
-    this.tarefas = this.tarefas.filter((tarefa) => !tarefa.concluida);
+    this.tarefas = this.tarefas.filter((tarefa) => tarefa.arquivadaEm || !tarefa.concluida);
     this.salvar();
     return quantidadeRemovida;
   }

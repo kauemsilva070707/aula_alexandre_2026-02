@@ -65,6 +65,62 @@ export function executarTesteUnitarioTempoEstimado() {
   assert.equal(storeParaEditar.listar()[0].tempoGasto, 4.5);
   assert.deepEqual(armazenamentoEdicao.lerTarefas()[0], storeParaEditar.listar()[0]);
 
+  assert.equal(
+    storeParaEditar.editarTarefaComTodosOsDetalhes(
+      tarefaParaEditar.id,
+      'Entrega completa',
+      'alta',
+      'baixa',
+      '2026-12-12',
+      2.5,
+      3,
+    ),
+    true,
+  );
+  assert.deepEqual(
+    {
+      titulo: storeParaEditar.listar()[0].titulo,
+      prioridade: storeParaEditar.listar()[0].prioridade,
+      energia: storeParaEditar.listar()[0].energia,
+      prazo: storeParaEditar.listar()[0].prazo,
+      tempoEstimado: storeParaEditar.listar()[0].tempoEstimado,
+      tempoGasto: storeParaEditar.listar()[0].tempoGasto,
+    },
+    {
+      titulo: 'Entrega completa',
+      prioridade: 'alta',
+      energia: 'baixa',
+      prazo: '2026-12-12',
+      tempoEstimado: 2.5,
+      tempoGasto: 3,
+    },
+  );
+
+  const estadoAntesDeEdicaoInvalida = storeParaEditar.listar()[0];
+  for (const [titulo, prioridade, energia, prazo, estimado, gasto] of [
+    [' ', 'alta', 'baixa', '2026-12-12', 2.5, 3],
+    ['Sem prioridade', 'urgente', 'baixa', '2026-12-12', 2.5, 3],
+    ['Sem energia', 'alta', 'urgente', '2026-12-12', 2.5, 3],
+    ['Sem prazo', 'alta', 'baixa', '2026-02-30', 2.5, 3],
+    ['Sem estimativa', 'alta', 'baixa', '2026-12-12', null, 3],
+    ['Estimativa negativa', 'alta', 'baixa', '2026-12-12', -1, 3],
+    ['Tempo gasto negativo', 'alta', 'baixa', '2026-12-12', 2.5, -1],
+  ]) {
+    assert.equal(
+      storeParaEditar.editarTarefaComTodosOsDetalhes(
+        tarefaParaEditar.id,
+        titulo,
+        prioridade,
+        energia,
+        prazo,
+        estimado,
+        gasto,
+      ),
+      false,
+    );
+    assert.deepEqual(storeParaEditar.listar()[0], estadoAntesDeEdicaoInvalida);
+  }
+
   for (const tempo of [-1, '4', Number.NaN, Number.POSITIVE_INFINITY]) {
     assert.equal(
       storeParaEditar.editarDetalhesComTempoGasto(
@@ -95,10 +151,10 @@ export function executarTesteUnitarioTempoEstimado() {
       tempoGasto: storeParaEditar.listar()[0].tempoGasto,
     },
     {
-      titulo: 'Entrega final',
+      titulo: 'Entrega completa',
       prioridade: 'alta',
-      prazo: '2026-12-11',
-      tempoGasto: 4.5,
+      prazo: '2026-12-12',
+      tempoGasto: 3,
     },
   );
 

@@ -4,7 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="TodoLab: produto didático para a disciplina de Gestão e Qualidade de Software." />
+    <meta name="todolab-copilot-endpoint" content="" />
+    <meta name="theme-color" content="#101210" />
     <title>TodoLab</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="stylesheet" href="./src/styles.css" />
   </head>
   <body>
@@ -30,19 +33,31 @@
 
         <form id="todo-form" class="composer">
           <label class="sr-only" for="todo-input">Nova tarefa</label>
-          <input id="todo-input" name="title" autocomplete="off" placeholder="O que precisa ser feito?" />
+          <input id="todo-input" name="title" autocomplete="off" placeholder="O que precisa ser feito?" required />
           <label class="sr-only" for="todo-priority">Prioridade</label>
           <select id="todo-priority" name="priority">
             <option value="alta">Alta</option>
             <option value="media" selected>Média</option>
             <option value="baixa">Baixa</option>
           </select>
+          <label class="sr-only" for="todo-energy">Energia necessária para executar, independente da prioridade</label>
+          <select id="todo-energy" name="energy">
+            <option value="alta">Energia alta</option>
+            <option value="media" selected>Energia média</option>
+            <option value="baixa">Energia baixa</option>
+          </select>
           <label class="sr-only" for="todo-deadline">Prazo máximo para conclusão</label>
           <input id="todo-deadline" name="deadline" type="date" required />
           <label class="sr-only" for="todo-estimated-time">Tempo estimado em horas</label>
-          <input id="todo-estimated-time" name="estimated-time" type="number" min="0" step="any" placeholder="Estimativa (h)" />
+          <input id="todo-estimated-time" name="estimated-time" type="number" min="0" step="any" placeholder="Estimativa (h)" required />
           <button type="submit">Adicionar</button>
         </form>
+        <p class="composer-hint">Prioridade indica importância; energia indica o nível necessário para executar. São campos independentes. Descrição, prazo e estimativa são obrigatórios; o tempo gasto pode ser informado depois.</p>
+        <div class="copilot-actions" aria-label="Ações do Co-Piloto">
+          <button id="copilot-breakdown" type="button">Gerar subtarefas</button>
+          <button id="copilot-suggest" type="button">Sugerir tempo e prioridade</button>
+        </div>
+        <p class="composer-hint">Usa IA se houver um proxy configurado; sem proxy, oferece sugestões locais sem IA.</p>
 
         <section class="task-controls" aria-label="Pesquisa, filtros e ordenação">
           <div class="task-controls__search">
@@ -64,9 +79,57 @@
               <option value="prioridade">Prioridade alta</option>
             </select>
           </div>
+          <div class="task-controls__energy">
+            <label class="control-label" for="todo-energy-filter">Filtrar por energia</label>
+            <select id="todo-energy-filter">
+              <option value="todas">Todas</option>
+              <option value="alta">Alta</option>
+              <option value="media">Média</option>
+              <option value="baixa">Baixa</option>
+            </select>
+          </div>
           <button id="clear-completed" type="button" hidden>
             Limpar tarefas concluídas
           </button>
+        </section>
+        <section class="task-views" aria-label="Visualizações das tarefas">
+          <div class="task-view-options" role="group" aria-label="Escolher visualização">
+            <button type="button" data-task-view="lista" aria-pressed="true">Lista</button>
+            <button type="button" data-task-view="kanban" aria-pressed="false">Kanban</button>
+            <button type="button" data-task-view="calendario" aria-pressed="false">Calendário</button>
+          </div>
+          <p id="local-mode-status" role="status" aria-live="polite">
+            Tarefas salvas neste dispositivo; o link do app não as compartilha.
+          </p>
+        </section>
+        <section id="todo-board" class="kanban-board" aria-label="Quadro Kanban" hidden></section>
+        <section id="todo-calendar" class="task-calendar" aria-label="Calendário de tarefas" hidden></section>
+        <section class="app-sharing" aria-label="Compartilhar o endereço do app">
+          <button id="share-app-link" type="button">Compartilhar link do app</button>
+          <input id="share-app-url" type="url" aria-label="Link público do TodoLab" readonly hidden />
+          <p id="share-feedback" role="status" aria-live="polite">
+            Compartilhar o endereço abre o app; não cria um convite nem sincroniza tarefas.
+          </p>
+        </section>
+        <section id="focus-screen" class="focus-screen" aria-label="Modo Foco" hidden>
+          <p class="label">Modo Foco · Pomodoro</p>
+          <h3 id="focus-task-title"></h3>
+          <strong id="focus-timer" class="focus-timer">25:00</strong>
+          <div class="focus-screen__controls">
+            <button id="focus-pause" type="button">Pausar</button>
+            <button id="focus-reset" type="button">Reiniciar 25 min</button>
+            <button id="focus-stop" type="button">Encerrar foco</button>
+          </div>
+          <div class="focus-screen__sound">
+            <label for="focus-sound">Som ambiente</label>
+            <select id="focus-sound">
+              <option value="">Sem som</option>
+              <option value="chuva">Chuva</option>
+              <option value="lofi">Lo-fi (batida chill)</option>
+            </select>
+            <button id="focus-sound-toggle" type="button" disabled>Reproduzir som</button>
+          </div>
+          <p id="focus-status" role="status" aria-live="polite"></p>
         </section>
 
         <section class="task-stats" aria-label="Estatísticas das tarefas" aria-live="polite">
@@ -91,6 +154,29 @@
           </div>
         </section>
 
+        <section class="retrospective" aria-labelledby="retrospective-heading">
+          <div class="retrospective__heading">
+            <p class="label">Feedback interpretativo</p>
+            <h3 id="retrospective-heading">Retrospectiva inteligente</h3>
+            <p>Analisa tarefas concluídas. Sem proxy de IA configurado, gera um resumo local; prioridade e energia são avaliadas separadamente.</p>
+          </div>
+          <div class="retrospective__controls">
+            <label for="retrospective-period">Período</label>
+            <select id="retrospective-period">
+              <option value="dia">Hoje</option>
+              <option value="semana">Esta semana</option>
+            </select>
+            <button id="analyze-productivity" type="button">Analisar minha produtividade</button>
+          </div>
+          <p id="retrospective-feedback" role="status" aria-live="polite">
+            São necessárias pelo menos 2 tarefas concluídas com horário e energia registrados no período.
+          </p>
+          <article id="retrospective-output" class="retrospective__output" aria-live="polite" hidden>
+            <h4 id="retrospective-title"></h4>
+            <p id="retrospective-text"></p>
+          </article>
+        </section>
+
         <div>
           <label>
             <input id="toggle-all-tasks" type="checkbox" aria-label="Marcar ou desmarcar todas as tarefas" disabled />
@@ -98,18 +184,23 @@
           </label>
         </div>
         <ul id="todo-list" class="todo-list" aria-live="polite"></ul>
+        <section id="archived-tasks" class="archived-tasks" aria-labelledby="archived-title" hidden>
+          <h3 id="archived-title">Cemitério de tarefas</h3>
+          <p>Estas tarefas ficaram sem atualização por mais de 15 dias. Você ainda quer fazê-las?</p>
+          <ul id="archived-list" class="todo-list"></ul>
+        </section>
 
         <!-- Seção de Ações de Dados -->
         <div class="data-actions">
-          <button id="btn-export">Exportar Tarefas</button>
+          <button id="btn-export" type="button">Exportar Tarefas</button>
           
           <!-- Input de arquivo oculto acionado por um botão ou direto -->
           <input type="file" id="input-import" accept=".json" style="display: none;" />
-          <button id="btn-import-trigger">Importar Tarefas</button>
+          <button id="btn-import-trigger" type="button">Importar Tarefas</button>
         </div>
 
         <!-- Div opcional para exibir mensagens de erro/sucesso -->
-        <div id="feedback-message"></div>
+        <div id="feedback-message" role="status" aria-live="polite"></div>
 
         <footer class="workbench__footer">
           <p id="empty-state">Nenhuma tarefa ainda. Comece com um critério claro.</p>
