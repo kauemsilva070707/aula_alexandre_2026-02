@@ -1,10 +1,17 @@
 import {
+  filtrarTarefasPorEnergia,
   filtrarOrdenarTarefas,
   temDesvioDeEstimativa,
   temTarefasConcluidas,
   TodoStore,
 } from './store.js';
 import { consultarCopiloto, interpretarEntradaNatural } from './copilot.js';
+import {
+  CronometroFoco,
+  DURACAO_POMODORO_SEGUNDOS,
+  formatarContagemFoco,
+  iniciarSomAmbiente,
+} from './focus.js';
 import { mostrarToastAdicao, mostrarToastConclusao, mostrarToastExclusao } from './toast.js';
 
 const store = new TodoStore();
@@ -17,30 +24,58 @@ const pendingTasks = document.querySelector('#pending-tasks');
 const completedTasks = document.querySelector('#completed-tasks');
 const completionPercentage = document.querySelector('#completion-percentage');
 const priorityInput = document.querySelector('#todo-priority');
+const energyInput = document.querySelector('#todo-energy');
 const deadlineInput = document.querySelector('#todo-deadline');
 const estimatedTimeInput = document.querySelector('#todo-estimated-time');
 const searchInput = document.querySelector('#todo-search');
 const sortInput = document.querySelector('#todo-sort');
+const energyFilterInput = document.querySelector('#todo-energy-filter');
 const filterButtons = document.querySelectorAll('[data-status-filter]');
 const clearCompletedButton = document.querySelector('#clear-completed');
 const toggleAllCheckbox = document.querySelector('#toggle-all-tasks');
 const toggleAllLabel = document.querySelector('#toggle-all-label');
+const archivedSection = document.querySelector('#archived-tasks');
+const archivedList = document.querySelector('#archived-list');
+const focusScreen = document.querySelector('#focus-screen');
+const focusTaskTitle = document.querySelector('#focus-task-title');
+const focusTimerLabel = document.querySelector('#focus-timer');
+const focusPauseButton = document.querySelector('#focus-pause');
+const focusResetButton = document.querySelector('#focus-reset');
+const focusStopButton = document.querySelector('#focus-stop');
+const focusSoundInput = document.querySelector('#focus-sound');
+const focusSoundButton = document.querySelector('#focus-sound-toggle');
+const focusStatus = document.querySelector('#focus-status');
 let tarefaEmEdicao = null;
 let filtroStatus = 'todas';
+let pararSomAmbiente = null;
+
+const cronometro = new CronometroFoco({
+  aoAtualizar: (segundos) => {
+    focusTimerLabel.textContent = formatarContagemFoco(segundos);
+  },
+  aoConcluir: () => {
+    focusStatus.textContent = 'Pomodoro concluído. Bom trabalho!';
+    void pararSomAtual();
+  },
+});
 
 function render() {
-  const tarefas = store.listar();
-  const tarefasVisiveis = filtrarOrdenarTarefas(tarefas, {
+  const tarefas = store.listar().filter((tarefa) => !tarefa.arquivadaEm);
+  const tarefasVisiveis = filtrarTarefasPorEnergia(filtrarOrdenarTarefas(tarefas, {
     busca: searchInput.value,
     status: filtroStatus,
     ordenacao: sortInput.value,
-  });
+  }), energyFilterInput.value);
   const estatisticas = store.estatisticas();
   list.replaceChildren();
   emptyState.hidden = tarefasVisiveis.length > 0;
-  emptyState.textContent = tarefas.length === 0
-    ? 'Nenhuma tarefa ainda. Comece com um critério claro.'
-    : 'Nenhuma tarefa corresponde à busca ou ao filtro.';
+  emptyState.textContent = tarefasVisiveis.length > 0
+    ? ''
+    : tarefas.length === 0
+      ? 'Nenhuma tarefa ainda. Comece com um critério claro.'
+      : energyFilterInput.value !== 'todas'
+        ? 'Nenhuma tarefa corresponde à busca, ao filtro ou a esse nível de energia. Experimente outra opção.'
+        : 'Nenhuma tarefa corresponde à busca ou ao filtro.';
   for (const button of filterButtons) {
     button.setAttribute('aria-pressed', String(button.dataset.statusFilter === filtroStatus));
   }
@@ -196,6 +231,32 @@ function render() {
     const actions = document.createElement('div');
     actions.className = 'todo-actions';
 
+    const energiaEditor = document.createElement('select');
+    energiaEditor.setAttribute('aria-label', `Nível de energia de ${tarefa.titulo}`);
+    for (const energia of [
+      { valor: 'alta', rotulo: 'Energia alta' },
+      { valor: 'media', rotulo: 'Energia média' },
+      { valor: 'baixa', rotulo: 'Energia baixa' },
+    ]) {
+      const option = document.createElement('option');
+      option.value = energia.valor;
+      option.textContent = energia.rotulo;
+      option.selected = energia.valor === (tarefa.energia ?? 'media');
+      energiaEditor.append(option);
+    }
+    energiaEditor.addEventListener('change', () => {
+      store.definirEnergia(tarefa.id, energiaEditor.value);
+      render();
+    });
+
+    const startFocus = document.createElement('button');
+    startFocus.type = 'button';
+    startFocus.className = 'start-focus';
+    startFocus.textContent = 'Iniciar foco';
+    startFocus.setAttribute('aria-label', `Iniciar foco em ${tarefa.titulo}`);
+    startFocus.disabled = tarefa.concluida;
+    startFocus.addEventListener('click', () => iniciarModoFoco(tarefa));
+
     const edit = document.createElement('button');
     edit.type = 'button';
     edit.className = 'edit';
@@ -219,10 +280,12 @@ function render() {
       render();
     });
 
-    actions.append(edit, remove);
+    actions.append(energiaEditor, startFocus, edit, remove);
     item.append(checkbox, title, actions);
     list.append(item);
   }
+
+  renderizarArquivadas();
 }
 
 form.addEventListener('submit', (event) => {
@@ -239,6 +302,7 @@ form.addEventListener('submit', (event) => {
     input.focus();
     return;
   }
+  store.definirEnergia(tarefa.id, energyInput.value);
   input.value = '';
   deadlineInput.value = '';
   estimatedTimeInput.value = '';
@@ -246,6 +310,126 @@ form.addEventListener('submit', (event) => {
   mostrarToastAdicao();
   render();
 });
+
+function renderizarArquivadas() {
+  const tarefas = store.listarArquivadas();
+  archivedSection.hidden = tarefas.length === 0;
+  archivedList.replaceChildren();
+
+  for (const tarefa of tarefas) {
+    const item = document.createElement('li');
+    item.className = 'todo todo--archived';
+    const descricao = document.createElement('span');
+    descricao.textContent = `${tarefa.titulo} · Você ainda quer fazê-la?`;
+
+    const actions = document.createElement('div');
+    actions.className = 'todo-actions';
+    const reativar = document.createElement('button');
+    reativar.type = 'button';
+    reativar.className = 'restore-archived';
+    reativar.textContent = 'Reativar';
+    reativar.addEventListener('click', () => {
+      store.reativarArquivada(tarefa.id);
+      render();
+    });
+
+    const descartar = document.createElement('button');
+    descartar.type = 'button';
+    descartar.className = 'remove';
+    descartar.textContent = 'Descartar';
+    descartar.addEventListener('click', () => {
+      const confirmou = globalThis.confirm(
+        `Descartar definitivamente a tarefa "${tarefa.titulo}"?`,
+      );
+      if (!confirmou) return;
+      store.descartarArquivada(tarefa.id);
+      render();
+    });
+
+    actions.append(reativar, descartar);
+    item.append(descricao, actions);
+    archivedList.append(item);
+  }
+}
+
+function iniciarModoFoco(tarefa) {
+  if (tarefa.concluida) return;
+  store.registrarInteracao(tarefa.id);
+  focusTaskTitle.textContent = tarefa.titulo;
+  focusStatus.textContent = '';
+  focusPauseButton.textContent = 'Pausar';
+  focusScreen.hidden = false;
+  document.querySelector('.workbench').classList.add('workbench--focused');
+  cronometro.reiniciar(DURACAO_POMODORO_SEGUNDOS);
+  cronometro.iniciar();
+}
+
+async function pararSomAtual() {
+  if (!pararSomAmbiente) return;
+  const parar = pararSomAmbiente;
+  pararSomAmbiente = null;
+  focusSoundButton.textContent = 'Reproduzir som';
+  try {
+    await parar();
+  } catch {
+    focusStatus.textContent = 'Não foi possível parar o áudio ambiente.';
+  }
+}
+
+async function encerrarModoFoco() {
+  cronometro.pausar();
+  cronometro.reiniciar(DURACAO_POMODORO_SEGUNDOS);
+  await pararSomAtual();
+  document.querySelector('.workbench').classList.remove('workbench--focused');
+  focusScreen.hidden = true;
+  render();
+}
+
+focusPauseButton.addEventListener('click', () => {
+  if (cronometro.emAndamento) {
+    cronometro.pausar();
+    focusPauseButton.textContent = 'Retomar';
+  } else if (cronometro.segundosRestantes > 0) {
+    cronometro.iniciar();
+    focusPauseButton.textContent = 'Pausar';
+  }
+});
+
+focusResetButton.addEventListener('click', () => {
+  cronometro.reiniciar(DURACAO_POMODORO_SEGUNDOS);
+  cronometro.iniciar();
+  focusPauseButton.textContent = 'Pausar';
+  focusStatus.textContent = '';
+});
+
+focusStopButton.addEventListener('click', encerrarModoFoco);
+
+focusSoundInput.addEventListener('change', async () => {
+  await pararSomAtual();
+  focusSoundButton.disabled = !focusSoundInput.value;
+  focusStatus.textContent = '';
+});
+
+focusSoundButton.addEventListener('click', async () => {
+  if (pararSomAmbiente) {
+    await pararSomAtual();
+    return;
+  }
+  if (!focusSoundInput.value) return;
+
+  focusSoundButton.disabled = true;
+  try {
+    pararSomAmbiente = await iniciarSomAmbiente(focusSoundInput.value);
+    focusSoundButton.textContent = 'Parar som';
+    focusStatus.textContent = `Reproduzindo som de ${focusSoundInput.value}.`;
+  } catch (error) {
+    focusStatus.textContent = error.message;
+  } finally {
+    focusSoundButton.disabled = !focusSoundInput.value;
+  }
+});
+
+energyFilterInput.addEventListener('change', render);
 
 searchInput.addEventListener('input', render);
 sortInput.addEventListener('change', render);
@@ -287,7 +471,11 @@ function formatarTempo(tempo) {
   return tempo === null ? 'não definido' : `${tempo} h`;
 }
 
+store.archivarTarefasAntigas();
 render();
+setInterval(() => {
+  if (store.archivarTarefasAntigas().length > 0) render();
+}, 60_000);
 
 document.getElementById('btn-export').addEventListener('click', () => {
   const tarefas = store.listar();
@@ -337,6 +525,7 @@ inputImport.addEventListener('change', async (event) => {
     inputImport.value = '';
   }
 
+  store.archivarTarefasAntigas();
   render();
   exibirSucesso('Tarefas importadas com sucesso!');
 });

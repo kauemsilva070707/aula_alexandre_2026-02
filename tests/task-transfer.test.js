@@ -36,6 +36,8 @@ export function executarTesteUnitarioImportacaoExportacao() {
       concluida: false,
       prioridade: 'alta',
       prazo: '2026-12-01',
+      energia: 'media',
+      atualizadaEm: '2026-11-30T00:00:00.000Z',
     },
     {
       id: 'nova-2',
@@ -43,6 +45,8 @@ export function executarTesteUnitarioImportacaoExportacao() {
       concluida: true,
       prioridade: 'baixa',
       prazo: null,
+      energia: 'media',
+      atualizadaEm: '2026-11-30T00:00:00.000Z',
     },
   ];
 
